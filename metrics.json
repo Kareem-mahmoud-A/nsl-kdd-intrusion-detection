@@ -1,0 +1,191 @@
+{
+  "train_rows": 125973,
+  "test_rows": 22544,
+  "test_attack_share": 0.5692423704755145,
+  "test_families": {
+    "normal": 9711,
+    "DoS": 7460,
+    "R2L": 2885,
+    "Probe": 2421,
+    "U2R": 67
+  },
+  "target_false_positive_rate": 0.01,
+  "lightgbm_params": {
+    "num_leaves": 31,
+    "learning_rate": 0.1,
+    "n_estimators": 200,
+    "min_child_samples": 100,
+    "feature_fraction": 0.9,
+    "is_unbalance": true
+  },
+  "results": [
+    {
+      "model": "isolation forest (normal only)",
+      "roc_auc": 0.9402605516845068,
+      "pr_auc": 0.9526361929697258,
+      "at_1pct_fpr": {
+        "threshold": 0.5459519855321491,
+        "false_positive_rate": 0.010091648645865514,
+        "recall": 0.543832307332658,
+        "precision": 0.9861523244312562,
+        "alerts": 7077,
+        "connections": 22544,
+        "false_alarms": 98,
+        "caught": 6979,
+        "missed": 5854
+      },
+      "by_family": [
+        {
+          "family": "DoS",
+          "connections": 7460,
+          "caught": 5101,
+          "detection_rate": 0.6837801608579088
+        },
+        {
+          "family": "Probe",
+          "connections": 2421,
+          "caught": 1780,
+          "detection_rate": 0.7352333746385791
+        },
+        {
+          "family": "R2L",
+          "connections": 2885,
+          "caught": 87,
+          "detection_rate": 0.030155979202772965
+        },
+        {
+          "family": "U2R",
+          "connections": 67,
+          "caught": 11,
+          "detection_rate": 0.16417910447761194
+        }
+      ]
+    },
+    {
+      "model": "logistic regression",
+      "roc_auc": 0.7912700419349785,
+      "pr_auc": 0.8652130838793339,
+      "at_1pct_fpr": {
+        "threshold": 0.9979007533907784,
+        "false_positive_rate": 0.010091648645865514,
+        "recall": 0.37504870256370293,
+        "precision": 0.9800447973936062,
+        "alerts": 4911,
+        "connections": 22544,
+        "false_alarms": 98,
+        "caught": 4813,
+        "missed": 8020
+      },
+      "by_family": [
+        {
+          "family": "DoS",
+          "connections": 7460,
+          "caught": 4017,
+          "detection_rate": 0.5384718498659518
+        },
+        {
+          "family": "Probe",
+          "connections": 2421,
+          "caught": 796,
+          "detection_rate": 0.32878975629905
+        },
+        {
+          "family": "R2L",
+          "connections": 2885,
+          "caught": 0,
+          "detection_rate": 0.0
+        },
+        {
+          "family": "U2R",
+          "connections": 67,
+          "caught": 0,
+          "detection_rate": 0.0
+        }
+      ]
+    },
+    {
+      "model": "LightGBM (tuned)",
+      "roc_auc": 0.964073141354698,
+      "pr_auc": 0.9675501603178394,
+      "at_1pct_fpr": {
+        "threshold": 0.9999895713044828,
+        "false_positive_rate": 0.010091648645865514,
+        "recall": 0.38432167069274525,
+        "precision": 0.9805168986083499,
+        "alerts": 5030,
+        "connections": 22544,
+        "false_alarms": 98,
+        "caught": 4932,
+        "missed": 7901
+      },
+      "by_family": [
+        {
+          "family": "DoS",
+          "connections": 7460,
+          "caught": 4122,
+          "detection_rate": 0.5525469168900804
+        },
+        {
+          "family": "Probe",
+          "connections": 2421,
+          "caught": 810,
+          "detection_rate": 0.3345724907063197
+        },
+        {
+          "family": "R2L",
+          "connections": 2885,
+          "caught": 0,
+          "detection_rate": 0.0
+        },
+        {
+          "family": "U2R",
+          "connections": 67,
+          "caught": 0,
+          "detection_rate": 0.0
+        }
+      ]
+    }
+  ],
+  "in_distribution": {
+    "model": "LightGBM, held-out slice of train",
+    "roc_auc": 1.0,
+    "pr_auc": 1.0,
+    "at_1pct_fpr": {
+      "threshold": 0.00045367516205823934,
+      "false_positive_rate": 0.03050345508390918,
+      "recall": 1.0,
+      "precision": 0.9659504132231405,
+      "alerts": 9075,
+      "connections": 18896,
+      "false_alarms": 309,
+      "caught": 8766,
+      "missed": 0
+    },
+    "by_family": [
+      {
+        "family": "DoS",
+        "connections": 6871,
+        "caught": 6871,
+        "detection_rate": 1.0
+      },
+      {
+        "family": "Probe",
+        "connections": 1744,
+        "caught": 1744,
+        "detection_rate": 1.0
+      },
+      {
+        "family": "R2L",
+        "connections": 144,
+        "caught": 144,
+        "detection_rate": 1.0
+      },
+      {
+        "family": "U2R",
+        "connections": 7,
+        "caught": 7,
+        "detection_rate": 1.0
+      }
+    ]
+  }
+}
