@@ -4,6 +4,10 @@ A SOC analyst cannot chase more than a few thousand alerts. So the real question
 network intrusion dataset is not "what accuracy can I get" - it is **how many attacks do I
 catch if I only allow 1% of normal traffic to raise an alarm?**
 
+![The alert-budget page: the slider, the four headline numbers and the per-family detection table.](https://kareem-mahmoud-a.github.io/shot-nids.png)
+
+*The alert-budget page, where the false-positive budget is set by hand.*
+
 On the NSL-KDD test set the answer is uncomfortable: the model with the best ranking score
 is not the one that catches the most attacks, and none of them catches the rare attacks at all.
 
