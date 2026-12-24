@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Intrusion detection platform — NSL-KDD</title>
+<meta name="description" content="A network intrusion detection workspace over the NSL-KDD test capture: detection, detector comparison, attack families, traffic features and the original model evaluation.">
+<style>
+  :root{
+    --bg:#080c0f; --bg-2:#0b1116; --panel:#0e161b; --panel-2:#111c22; --line:#1c2a32; --line-2:#16232a;
+    --ink:#dde8ec; --ink-2:#a8bbc2; --muted:#73868e;
+    --cyan:#48bacb; --amber:#dfa03a; --red:#d9604a; --green:#4fa87d; --violet:#9a7fd1;
+    --iso:#48bacb; --log:#8f9aa0; --lgbm:#dfa03a;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    --side:236px; --pad:clamp(14px,2.4vw,30px);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{background:var(--bg);color:var(--ink);font:14px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
+  a{color:var(--cyan);text-decoration:none} a:hover{text-decoration:underline}
+  .num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+  /* ---------- sidebar ---------- */
+  .side{position:fixed;inset:0 auto 0 0;width:var(--side);background:var(--bg-2);border-right:1px solid var(--line);display:flex;flex-direction:column;z-index:40}
+  .brand{display:flex;align-items:center;gap:9px;padding:16px 16px 14px;border-bottom:1px solid var(--line)}
+  .brand svg{flex:none}
+  .brand b{font-size:13.5px;letter-spacing:-.01em;font-weight:650}
+  .brand small{display:block;font:10px/1.4 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+  nav{padding:10px 8px;display:flex;flex-direction:column;gap:2px}
+  .nav-item{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:6px;background:none;border:0;color:var(--ink-2);font:13px/1.2 var(--sans);text-align:left;cursor:pointer;width:100%}
+  .nav-item:hover{background:#111b21;color:var(--ink)}
+  .nav-item[aria-current="page"]{background:#0f2429;color:#fff;box-shadow:inset 2px 0 0 var(--cyan)}
+  .nav-item .ix{font:10px/1 var(--mono);color:var(--muted);width:14px}
+  .nav-item[aria-current="page"] .ix{color:var(--cyan)}
+  .side-foot{margin-top:auto;padding:12px 14px;border-top:1px solid var(--line);font:10.5px/1.6 var(--mono);color:var(--muted)}
+  .side-foot b{color:var(--ink-2);font-weight:600}
+
+  /* ---------- main ---------- */
+  .main{margin-left:var(--side);min-height:100vh;display:flex;flex-direction:column}
+  .top{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px var(--pad);background:rgba(8,12,15,.88);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+  .top h1{margin:0;font-size:16px;letter-spacing:-.01em;font-weight:620}
+  .top .sub{font:11px/1.4 var(--mono);color:var(--muted);letter-spacing:.04em}
+  .chips{margin-left:auto;display:flex;gap:7px;flex-wrap:wrap}
+  .chip{font:10.5px/1 var(--mono);color:var(--ink-2);border:1px solid var(--line);border-radius:4px;padding:5px 8px;background:var(--panel)}
+  .chip.warn{border-color:#4a3a1a;background:#1b1509;color:var(--amber)}
+  .menu-btn{display:none;background:var(--panel);border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:6px 9px;font:12px/1 var(--sans)}
+
+  main.content{padding:var(--pad);max-width:1180px;width:100%}
+  .view{display:none}
+  .view.active{display:block}
+  .view-head{margin:0 0 18px}
+  .view-head h2{margin:0 0 6px;font-size:clamp(19px,2.2vw,24px);letter-spacing:-.02em;font-weight:640}
+  .view-head p{margin:0;color:var(--muted);font-size:13.5px;max-width:78ch}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:9px}
+  .card + .card{margin-top:14px}
+  .card-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding:13px 15px 0}
+  .card-head h3{margin:0;font-size:13.5px;font-weight:600;letter-spacing:-.005em}
+  .card-head p{margin:0;color:var(--muted);font-size:12px}
+  .card-body{padding:12px 15px 15px}
+
+  /* KPI */
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:9px;background:var(--panel);overflow:hidden}
+  .kpi{padding:13px 15px;border-left:1px solid var(--line-2)}
+  .kpi:first-child{border-left:0}
+  .kpi dt{font:10px/1.3 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0 0 7px}
+  .kpi dd{margin:0;font:600 clamp(18px,2.1vw,23px)/1.1 var(--mono);letter-spacing:-.02em}
+  .kpi dd span{font:11px/1 var(--mono);color:var(--muted);margin-left:4px}
+  .kpi p{margin:5px 0 0;font-size:11.5px;color:var(--muted)}
+
+  .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+  .grid-3{display:grid;grid-template-columns:1.2fr .8fr;gap:14px;align-items:start}
+
+  canvas{display:block;width:100%}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font:11px/1 var(--mono);color:var(--muted);margin-top:8px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+  .legend button{display:inline-flex;align-items:center;background:none;border:0;color:var(--muted);font:inherit;cursor:pointer;padding:0}
+  .legend button[aria-pressed="false"]{opacity:.4}
+
+  /* controls */
+  .controls{display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding:12px 15px;border-bottom:1px solid var(--line-2)}
+  .ctl{display:flex;flex-direction:column;gap:5px;min-width:150px}
+  .ctl label{font:10px/1 var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+  .ctl .val{font:600 13px/1 var(--mono)}
+  input[type=range]{width:100%;accent-color:var(--cyan);height:20px;margin:0}
+  select{background:var(--panel-2);color:var(--ink);border:1px solid var(--line);border-radius:5px;padding:6px 8px;font:12px/1 var(--sans)}
+  .presets{display:flex;gap:5px;flex-wrap:wrap}
+  .preset{font:11px/1 var(--mono);color:var(--ink-2);background:var(--panel-2);border:1px solid var(--line);border-radius:4px;padding:5px 8px;cursor:pointer}
+  .preset:hover{color:var(--ink);border-color:#2c4149}
+  .preset[aria-pressed="true"]{background:#0d2b31;border-color:#2b6b76;color:var(--cyan)}
+
+  /* tables */
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  caption{caption-side:top;text-align:left;padding:12px 15px 8px;font:10px/1.3 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  th,td{padding:8px 15px;text-align:right;border-bottom:1px solid var(--line-2)}
+  th:first-child,td:first-child{text-align:left}
+  thead th{font:10px/1.3 var(--mono);letter-spacing:.05em;color:var(--muted);font-weight:500;border-bottom:1px solid var(--line)}
+  tbody tr:last-child td{border-bottom:0}
+  td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
+  tbody tr:hover{background:#0f181d}
+  .bar{position:relative;display:block;height:6px;background:#17252c;min-width:70px}
+  .bar i{position:absolute;left:0;top:0;bottom:0;background:var(--cyan)}
+  .bar.zero i{background:var(--red)}
+  .muted{color:var(--muted)} .red{color:var(--red)} .amber{color:var(--amber)} .green{color:var(--green)}
+  .tag{font:10px/1 var(--mono);padding:3px 6px;border-radius:3px;border:1px solid var(--line);color:var(--ink-2)}
+  .tag.atk{border-color:#4a2a22;background:#1c1210;color:#e2917e}
+  .tag.nor{border-color:#22323a;background:#0f1a1f;color:#9fb3ba}
+
+  .pager{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:10px 15px;border-top:1px solid var(--line-2);font:11.5px/1 var(--mono);color:var(--muted)}
+  .btn{background:var(--panel-2);border:1px solid var(--line);color:var(--ink);border-radius:5px;padding:6px 10px;font:12px/1 var(--sans);cursor:pointer}
+  .btn:hover{border-color:#2c4149}
+  .btn[disabled]{opacity:.4;cursor:default}
+
+  .note{font-size:12.5px;color:var(--muted);margin:10px 0 0}
+  .callout{margin:12px 15px 15px;padding:11px 13px;border-left:2px solid var(--violet);background:#12121c;font-size:12.5px;color:var(--ink-2)}
+  .callout b{color:var(--ink)}
+  .prose{display:grid;grid-template-columns:1fr 1fr;gap:22px;padding:14px 15px 16px}
+  .prose h3{margin:0 0 7px;font:10px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+  .prose p,.prose li{font-size:13px;color:var(--ink-2);margin:0 0 8px}
+  .prose ul{margin:0;padding-left:16px}
+  .prose b{color:var(--ink)}
+
+  @media (max-width:960px){
+    .side{transform:translateX(-100%);transition:transform .18s}
+    .side.open{transform:none}
+    .main{margin-left:0}
+    .menu-btn{display:inline-block}
+    .kpis{grid-template-columns:1fr 1fr}
+    .kpi:nth-child(3){border-left:0}
+    .kpi:nth-child(n+3){border-top:1px solid var(--line-2)}
+    .grid-2,.grid-3{grid-template-columns:1fr}
+    .prose{grid-template-columns:1fr}
+  }
+  @media (max-width:560px){
+    .top{gap:8px}
+    .top h1{font-size:15px}
+    .chips{width:100%;margin-left:0}
+    .chip{font-size:10px}
+    th,td{padding:7px 10px}
+    caption{padding:10px 10px 6px}
+    .card-head{padding:11px 12px 0}
+    .card-body{padding:10px 12px 12px}
+    .controls{padding:10px 12px;gap:10px}
+    .ctl{min-width:130px;flex:1 1 130px}
+    .pager{padding:9px 12px}
+    .callout{margin:10px 12px 12px}
+    .prose{padding:12px 12px 14px}
+  }
+  @media (max-width:560px){
+    .card{overflow-x:auto}
+    table{min-width:540px}
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<aside class="side" id="side">
+  <div class="brand">
+    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 20 6v6.2c0 4.6-3.2 7.6-8 9.3-4.8-1.7-8-4.7-8-9.3V6l8-3.5Z" fill="none" stroke="#48bacb" stroke-width="1.5"/><path d="M8.2 12.3l2.6 2.6 5-5.4" fill="none" stroke="#dde8ec" stroke-width="1.7" stroke-linecap="round"/></svg>
+    <span><b>Sentinel</b><small>intrusion analysis</small></span>
+  </div>
+  <nav id="nav" aria-label="Sections">
+    <button class="nav-item" data-view="overview"><span class="ix">01</span>Security overview</button>
+    <button class="nav-item" data-view="detection"><span class="ix">02</span>Intrusion detection</button>
+    <button class="nav-item" data-view="comparison"><span class="ix">03</span>Detector comparison</button>
+    <button class="nav-item" data-view="attacks"><span class="ix">04</span>Attack analysis</button>
+    <button class="nav-item" data-view="traffic"><span class="ix">05</span>Traffic analysis</button>
+    <button class="nav-item" data-view="evaluation"><span class="ix">06</span>Model evaluation</button>
+  </nav>
+  <div class="side-foot">
+    capture <b>NSL-KDD</b><br>
+    22,544 test connections<br>
+    static replay · no sensor
+  </div>
+</aside>
+
+<div class="main">
+  <div class="top">
+    <button class="menu-btn" id="menu">Sections</button>
+    <div>
+      <h1 id="top-title">Security overview</h1>
+      <div class="sub" id="top-sub">NSL-KDD test capture · 22,544 connections · three detectors</div>
+    </div>
+    <div class="chips">
+      <span class="chip">trained on 125,973 connections</span>
+      <span class="chip" id="budget-chip">budget 1.0%</span>
+      <span class="chip warn">no live traffic</span>
+    </div>
+  </div>
+
+  <main class="content">
+
+    <!-- 01 OVERVIEW -->
+    <section class="view" data-view="overview" aria-labelledby="h-overview">
+      <div class="view-head">
+        <h2 id="h-overview">What this capture contains</h2>
+        <p>A held-out capture of 22,544 connections from a different network than the models were trained on. Everything below is measured on it; nothing is live.</p>
+      </div>
+      <dl class="kpis" id="kpis"></dl>
+
+      <div class="grid-2" style="margin-top:14px">
+        <div class="card">
+          <div class="card-head"><h3>Traffic mix</h3><p>normal against attack connections</p></div>
+          <div class="card-body"><canvas id="donut" height="190" role="img" aria-label="Share of normal and attack connections"></canvas>
+            <div class="legend"><span><i style="background:#4a5a61"></i>normal</span><span><i style="background:var(--amber)"></i>attack</span></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Attack families</h3><p>connections per family</p></div>
+          <div class="card-body"><canvas id="fambars" height="190" role="img" aria-label="Connections per attack family"></canvas></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>Detection at the current budget</h3><p id="overview-budget-note">1% of normal traffic allowed to raise an alarm</p></div>
+        <div class="card-body">
+          <table id="overview-table">
+            <thead><tr><th scope="col">Detector</th><th scope="col">Caught</th><th scope="col">Recall</th><th scope="col">Alerts</th><th scope="col">Precision</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 DETECTION -->
+    <section class="view" data-view="detection" aria-labelledby="h-detection">
+      <div class="view-head">
+        <h2 id="h-detection">Classifying connections</h2>
+        <p>Every connection gets a score from the selected detector, and the threshold turns that score into a verdict. Move the budget to move the threshold; the verdicts and the counts below follow it.</p>
+      </div>
+
+      <div class="card">
+        <div class="controls">
+          <div class="ctl" style="flex:1 1 260px">
+            <label for="budget">False-positive budget</label>
+            <input id="budget" type="range" min="0" max="0" step="1" value="0" aria-label="False-positive budget">
+            <div class="presets" id="presets"></div>
+          </div>
+          <div class="ctl"><label for="model">Detector</label>
+            <select id="model">
+              <option value="isolation_forest">Isolation Forest</option>
+              <option value="logistic">Logistic regression</option>
+              <option value="lightgbm">LightGBM</option>
+            </select>
+          </div>
+          <div class="ctl"><label>Threshold</label><div class="val" id="threshold-val">—</div></div>
+          <div class="ctl"><label>Flagged</label><div class="val" id="flagged-val">—</div></div>
+        </div>
+        <div class="card-body">
+          <canvas id="scorehist" height="180" role="img" aria-label="Score distribution with the current threshold"></canvas>
+          <div class="legend"><span><i style="background:#4a5a61"></i>normal</span><span><i style="background:var(--amber)"></i>attack</span><span><i style="background:var(--red);height:2px"></i>threshold</span></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>Connection records</h3><p id="explorer-note">a sample of the capture, with the detector's score and the threshold's verdict</p></div>
+        <div class="controls" style="border-top:1px solid var(--line-2)">
+          <div class="ctl"><label for="f-family">Family</label><select id="f-family"></select></div>
+          <div class="ctl"><label for="f-verdict">Verdict</label><select id="f-verdict">
+            <option value="all">all</option><option value="flagged">flagged</option><option value="clear">below threshold</option></select></div>
+          <div class="ctl"><label for="f-sort">Sort</label><select id="f-sort">
+            <option value="index">capture order</option><option value="score">score, high to low</option><option value="bytes">source bytes, high to low</option></select></div>
+        </div>
+        <table id="explorer">
+          <thead><tr><th scope="col">#</th><th scope="col">proto</th><th scope="col">service</th><th scope="col">duration</th><th scope="col">src B</th><th scope="col">dst B</th><th scope="col">family</th><th scope="col">score</th><th scope="col">verdict</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <div class="pager"><span id="explorer-count">—</span><span><button class="btn" id="prev-page">Prev</button> <button class="btn" id="next-page">Next</button></span></div>
+      </div>
+    </section>
+
+    <!-- 03 COMPARISON -->
+    <section class="view" data-view="comparison" aria-labelledby="h-comparison">
+      <div class="view-head">
+        <h2 id="h-comparison">Three detectors, one budget</h2>
+        <p>The same threshold policy applied to three models. At 1% the ranking of the models reverses depending on what you measure, which is the finding of the project.</p>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Precision and recall</h3><p>each curve is one detector; the marker is the budget</p></div>
+        <div class="card-body"><canvas id="pr" height="320" role="img" aria-label="Precision-recall curves for three detectors"></canvas>
+          <div class="legend" id="pr-legend"></div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <table id="cmp-table">
+            <caption>At a 1% false-positive rate</caption>
+            <thead><tr><th scope="col">Detector</th><th scope="col">PR-AUC</th><th scope="col">ROC-AUC</th><th scope="col">Caught</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="callout"><b>The ranking trap.</b> LightGBM has the best PR-AUC and ROC-AUC, and catches 2,047 fewer attacks than an isolation forest that never saw a label. On a held-out slice of its own capture the same LightGBM catches 100% of attacks; here it catches 38.4%.</div>
+        </div>
+        <div class="card">
+          <table id="cmp-budget">
+            <caption id="cmp-budget-cap">At the current budget</caption>
+            <thead><tr><th scope="col">Detector</th><th scope="col">Caught</th><th scope="col">Recall</th><th scope="col">Alerts</th><th scope="col">False alarms</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 04 ATTACKS -->
+    <section class="view" data-view="attacks" aria-labelledby="h-attacks">
+      <div class="view-head">
+        <h2 id="h-attacks">What the attacks are</h2>
+        <p>Four families and 38 attack types in this capture. The rare families are where every detector fails, and the table shows it at the current budget.</p>
+      </div>
+      <div class="card">
+        <table id="fam-table">
+          <caption>Detection by family at the current budget</caption>
+          <thead><tr><th scope="col">Family</th><th scope="col">Connections</th><th scope="col">Isolation Forest</th><th scope="col">Logistic</th><th scope="col">LightGBM</th><th scope="col">Best rate</th><th scope="col" style="width:120px"></th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <div class="callout" id="fam-note"></div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <table id="types-table">
+            <caption>Most common attack types</caption>
+            <thead><tr><th scope="col">Type</th><th scope="col">Family</th><th scope="col">Connections</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Family share</h3><p>of all attack connections</p></div>
+          <div class="card-body"><canvas id="famshare" height="200" role="img" aria-label="Share of attacks by family"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 05 TRAFFIC -->
+    <section class="view" data-view="traffic" aria-labelledby="h-traffic">
+      <div class="view-head">
+        <h2 id="h-traffic">The traffic behind the scores</h2>
+        <p>The 41 connection features are in the repository, so this section is measured, not illustrated: distributions, class medians and a byte-level scatter straight from the test capture.</p>
+      </div>
+      <div class="card">
+        <div class="controls">
+          <div class="ctl"><label for="feature">Feature</label><select id="feature"></select></div>
+          <div class="ctl" style="flex:1 1 200px"><label id="feature-scale">scale</label><div class="val" id="feature-scale-val">—</div></div>
+        </div>
+        <div class="card-body"><canvas id="featdist" height="200" role="img" aria-label="Distribution of the selected feature by class"></canvas>
+          <div class="legend"><span><i style="background:#4a5a61"></i>normal</span><span><i style="background:var(--amber)"></i>attack</span></div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <table id="feat-table">
+            <caption>Class medians and 95th percentile</caption>
+            <thead><tr><th scope="col">Feature</th><th scope="col">normal p50</th><th scope="col">normal p95</th><th scope="col">attack p50</th><th scope="col">attack p95</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Bytes per connection</h3><p>source against destination, log scale</p></div>
+          <div class="card-body"><canvas id="scatter" height="240" role="img" aria-label="Source bytes against destination bytes, by class"></canvas>
+            <div class="legend"><span><i style="background:#4a5a61"></i>normal</span><span><i style="background:var(--amber)"></i>attack</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <table id="svc-table">
+            <caption>Busiest services</caption>
+            <thead><tr><th scope="col">Service</th><th scope="col">Connections</th><th scope="col">Attack share</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="card">
+          <table id="proto-table">
+            <caption>Protocols</caption>
+            <thead><tr><th scope="col">Protocol</th><th scope="col">Connections</th><th scope="col">Attack share</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="callout">Features are the ones NSL-KDD ships per connection: duration, bytes, service, flag, error rates, host and service counts. Nothing here is synthesised, and no feature is shown that the capture does not contain.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 06 EVALUATION -->
+    <section class="view" data-view="evaluation" aria-labelledby="h-eval">
+      <div class="view-head">
+        <h2 id="h-eval">How the numbers were produced</h2>
+        <p>The original research, unchanged. The page recomputes these figures from the committed scores every time it is built, and the build stops if they drift.</p>
+      </div>
+      <div class="card">
+        <table id="eval-table">
+          <caption>Test set, 22,544 connections</caption>
+          <thead><tr><th scope="col">Model</th><th scope="col">PR-AUC</th><th scope="col">ROC-AUC</th><th scope="col">Caught @1%</th><th scope="col">Recall</th><th scope="col">Alerts</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <div class="prose">
+          <div>
+            <h3>Method</h3>
+            <p>NSL-KDD, 125,973 training connections and 22,544 test connections. 41 features per connection, 38 attack types grouped into four families. No shuffling: the test set is a different capture and contains attack types the training file does not.</p>
+            <p>Isolation Forest is trained on normal traffic only. Logistic regression and LightGBM are supervised. Every figure is measured at the threshold that flags 1% of normal traffic.</p>
+          </div>
+          <div>
+            <h3>Limits</h3>
+            <ul>
+              <li><b>No live traffic.</b> Nothing is captured, monitored or blocked. This is a replay of a fixed file.</li>
+              <li><b>One capture.</b> Results do not transfer to another network without re-measuring.</li>
+              <li><b>Rare families are missed.</b> R2L and U2R are almost never caught at a tight budget.</li>
+              <li><b>Binary verdicts.</b> The detectors say attack or not; they do not classify the family.</li>
+              <li><b>The test set is old.</b> NSL-KDD dates from 2009 and its traffic is not today's traffic.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="prose">
+          <div>
+            <h3>Data sources</h3>
+            <p>NSL-KDD, the cleaned version of KDD Cup 99, from <a href="https://github.com/defcom17/NSL_KDD">github.com/defcom17/NSL_KDD</a>. Both files are in this repository, unmodified.</p>
+          </div>
+          <div>
+            <h3>Reproduce</h3>
+            <p><span class="num">python train.py</span> writes the metrics, the scores and the charts. <span class="num">python build_demo.py</span> rebuilds this page and checks every published figure against them.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<script>
+const P = __PAYLOAD__, F = P.facts, M = P.meta;
+const COLORS = {isolation_forest:'#48bacb', logistic:'#8f9aa0', lightgbm:'#dfa03a'};
+const FAMS = ['DoS','R2L','Probe','U2R'];
+const model = k => P.models.find(m => m.key === k);
+const row = (k, i) => model(k).rows[i];
+const state = {budget: P.budgets.indexOf(0.01), model:'isolation_forest', feature:'src_bytes',
+               fam:'all', verdict:'all', sort:'index', page:0, shown:new Set(['isolation_forest','logistic','lightgbm'])};
+const fmt = n => n.toLocaleString('en-US');
+const pc = v => (v*100).toFixed(v*100 < 10 ? 1 : 0) + '%';
+
+/* ---------- router ---------- */
+const titles = {overview:'Security overview', detection:'Intrusion detection', comparison:'Detector comparison',
+                attacks:'Attack analysis', traffic:'Traffic analysis', evaluation:'Model evaluation'};
+function go(view){
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.dataset.view === view));
+  document.querySelectorAll('.nav-item').forEach(b => b.setAttribute('aria-current', b.dataset.view === view ? 'page' : 'false'));
+  document.getElementById('top-title').textContent = titles[view];
+  document.getElementById('side').classList.remove('open');
+  if (location.hash !== '#' + view) history.replaceState(null, '', '#' + view);
+  draw[view] && draw[view]();
+}
+document.getElementById('nav').addEventListener('click', e => { const b = e.target.closest('.nav-item'); if (b) go(b.dataset.view); });
+document.getElementById('menu').addEventListener('click', () => document.getElementById('side').classList.toggle('open'));
+window.addEventListener('hashchange', () => go((location.hash || '#overview').slice(1)));
+
+/* ---------- canvas ---------- */
+function fit(canvas){
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const r = canvas.getBoundingClientRect();
+  const w = Math.max(1, Math.round(r.width));
+  const h = Math.max(1, Math.round(canvas.getAttribute('height') || r.height));
+  if (canvas.width !== Math.round(w*dpr) || canvas.height !== Math.round(h*dpr)) {
+    canvas.width = Math.round(w*dpr); canvas.height = Math.round(h*dpr);
+  }
+  canvas.style.height = h + 'px';
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);
+  return {ctx, w, h};
+}
+
+/* ---------- overview ---------- */
+function kpis(){
+  const r = row('lightgbm', state.budget);
+  const iso = row('isolation_forest', state.budget);
+  document.getElementById('kpis').innerHTML = [
+    ['Connections', fmt(F.rows), '', 'in the held-out capture'],
+    ['Attacks', fmt(F.attacks), '', pc(F.attack_share) + ' of traffic'],
+    ['Caught at budget', fmt(iso.caught), '', 'isolation forest, ' + pc(iso.recall) + ' recall'],
+    ['False alarms', fmt(iso.fp), '', 'allowed by the budget']
+  ].map(([k,v,u,p]) => `<div class="kpi"><dt>${k}</dt><dd>${v}${u?`<span>${u}</span>`:''}</dd><p>${p}</p></div>`).join('');
+  document.getElementById('overview-budget-note').textContent =
+    (P.budgets[state.budget]*100).toFixed(P.budgets[state.budget]*100 < 1 ? 2 : 1) + '% of normal traffic allowed to raise an alarm';
+  document.querySelector('#overview-table tbody').innerHTML = P.models.map(m => {
+    const r = row(m.key, state.budget);
+    return `<tr><td><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${COLORS[m.key]};margin-right:7px"></span>${m.name}</td>
+      <td class="n">${fmt(r.caught)}</td><td class="n">${pc(r.recall)}</td><td class="n">${fmt(r.alerts)}</td><td class="n">${(r.precision*100).toFixed(1)}%</td></tr>`;
+  }).join('');
+}
+
+function donut(){
+  const {ctx, w, h} = fit(document.getElementById('donut'));
+  const cx = w/2, cy = h/2, R = Math.max(10, Math.min(w, h)/2 - 6), r = Math.max(5, R*0.62);
+  const total = F.rows, share = F.attacks/total;
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI*2); ctx.arc(cx, cy, r, 0, Math.PI*2, true);
+  ctx.fillStyle = '#4a5a61'; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R, -Math.PI/2, -Math.PI/2 + Math.PI*2*share); ctx.closePath();
+  ctx.fillStyle = '#dfa03a'; ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2); ctx.fillStyle = '#0e161b'; ctx.fill();
+  ctx.fillStyle = '#dde8ec'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '600 20px ui-monospace, monospace'; ctx.fillText(pc(share), cx, cy-6);
+  ctx.font = '10px ui-monospace, monospace'; ctx.fillStyle = '#73868e'; ctx.fillText('attacks', cx, cy+12);
+}
+
+function famBars(){
+  const {ctx, w, h} = fit(document.getElementById('fambars'));
+  const padL = 46, padB = 22, padT = 8;
+  const plotW = w - padL - 10, plotH = h - padB - padT;
+  const max = Math.max(...FAMS.map(f => F.families[f]));
+  ctx.font = '10.5px ui-monospace, monospace'; ctx.textBaseline = 'middle';
+  FAMS.forEach((f, i) => {
+    const y = padT + i*(plotH/4) + 4, bh = plotH/4 - 12;
+    const bw = (F.families[f]/max) * plotW;
+    ctx.fillStyle = '#17252c'; ctx.fillRect(padL, y, plotW, bh);
+    ctx.fillStyle = '#dfa03a'; ctx.fillRect(padL, y, bw, bh);
+    ctx.fillStyle = '#a8bbc2'; ctx.textAlign = 'left'; ctx.fillText(f, 4, y + bh/2);
+    ctx.fillStyle = '#0b1116'; ctx.textAlign = 'right'; ctx.fillText(fmt(F.families[f]), padL + bw - 6, y + bh/2);
+  });
+}
+
+/* ---------- detection ---------- */
+function scoreHist(){
+  const {ctx, w, h} = fit(document.getElementById('scorehist'));
+  const m = model(state.model), r = row(state.model, state.budget);
+  const padL = 34, padR = 10, padT = 10, padB = 20;
+  const plotW = w - padL - padR, plotH = h - padT - padB;
+  const bins = m.hist.normal.length;
+  const max = Math.max(...m.hist.normal, ...m.hist.attack);
+  const bw = plotW/bins;
+  ctx.font = '10px ui-monospace, monospace'; ctx.fillStyle = '#73868e'; ctx.textBaseline = 'top';
+  m.hist.normal.forEach((c,i) => { const bh = (c/max)*plotH; if (bh>0){ ctx.fillStyle='#4a5a61'; ctx.fillRect(padL+i*bw, padT+plotH-bh, Math.max(1,bw-1), bh); } });
+  m.hist.attack.forEach((c,i) => { const bh = (c/max)*plotH; if (bh>0){ ctx.fillStyle='#dfa03a'; ctx.fillRect(padL+i*bw+1, padT+plotH-bh, Math.max(1,bw-2), bh); } });
+  const tx = padL + r.thr*plotW;
+  ctx.save(); ctx.setLineDash([3,3]); ctx.strokeStyle = '#d9604a'; ctx.lineWidth = 1.3;
+  ctx.beginPath(); ctx.moveTo(tx+.5, padT); ctx.lineTo(tx+.5, padT+plotH); ctx.stroke(); ctx.restore();
+  ctx.fillStyle = '#d9604a'; ctx.textAlign = tx > w-80 ? 'right' : 'left';
+  ctx.fillText('threshold ' + r.thr.toFixed(3), tx + (tx > w-80 ? -5 : 5), padT);
+  ctx.fillStyle = '#73868e'; ctx.textAlign = 'left'; ctx.fillText('score 0', padL, h-14);
+  ctx.textAlign = 'right'; ctx.fillText('1', w-padR, h-14);
+}
+
+function explorer(){
+  const s = state.model;
+  let rows = F.sample.filter(r => (state.fam === 'all' || r.f === state.fam));
+  const thr = row(s, state.budget).thr;
+  rows = rows.map(r => ({...r, score: r.sc[s === 'isolation_forest' ? 0 : (s === 'logistic' ? 1 : 2)]}));
+  if (state.verdict !== 'all') rows = rows.filter(r => state.verdict === 'flagged' ? r.score >= thr : r.score < thr);
+  if (state.sort === 'score') rows.sort((a,b) => b.score - a.score);
+  else if (state.sort === 'bytes') rows.sort((a,b) => b.sb - a.sb);
+  else rows.sort((a,b) => a.i - b.i);
+  const per = 22, pages = Math.max(1, Math.ceil(rows.length/per));
+  state.page = Math.min(state.page, pages-1);
+  const page = rows.slice(state.page*per, state.page*per + per);
+  document.querySelector('#explorer tbody').innerHTML = page.map(r => {
+    const flagged = r.score >= thr;
+    return `<tr><td class="n">${r.i}</td><td>${r.p}</td><td>${r.s}</td><td class="n">${r.d}</td>
+      <td class="n">${fmt(r.sb)}</td><td class="n">${fmt(r.db)}</td>
+      <td><span class="tag ${r.f==='normal'?'nor':'atk'}">${r.f}</span></td>
+      <td class="n">${r.score.toFixed(3)}</td>
+      <td class="${flagged?'red':'muted'}">${flagged?'flagged':'clear'}</td></tr>`;
+  }).join('');
+  document.getElementById('explorer-count').textContent =
+    `${fmt(rows.length)} connections · page ${state.page+1}/${pages} · sample of ${F.sample_n}`;
+  document.getElementById('prev-page').disabled = state.page === 0;
+  document.getElementById('next-page').disabled = state.page >= pages-1;
+}
+
+/* ---------- comparison ---------- */
+function prChart(){
+  const {ctx, w, h} = fit(document.getElementById('pr'));
+  const padL = 42, padR = 12, padT = 10, padB = 24;
+  const plotW = w - padL - padR, plotH = h - padT - padB;
+  const X = v => padL + v*plotW, Y = v => padT + plotH - ((v-0.5)/0.5)*plotH;
+  ctx.font = '10px ui-monospace, monospace'; ctx.textBaseline = 'middle';
+  for (let k=0;k<=5;k++){ const v = 0.5+k/10;
+    ctx.strokeStyle = k===0 ? '#26363d' : '#15222a'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(padL, Y(v)+.5); ctx.lineTo(w-padR, Y(v)+.5); ctx.stroke();
+    ctx.fillStyle = '#73868e'; ctx.textAlign = 'right'; ctx.fillText((v*100).toFixed(0)+'%', padL-6, Y(v)); }
+  for (let k=0;k<=4;k++){ const v = k/4;
+    ctx.strokeStyle = '#15222a'; ctx.beginPath(); ctx.moveTo(X(v)+.5, padT); ctx.lineTo(X(v)+.5, padT+plotH); ctx.stroke();
+    ctx.fillStyle = '#73868e'; ctx.textAlign = 'center'; ctx.fillText((v*100).toFixed(0)+'%', X(v), h-10); }
+  ctx.textAlign='left'; ctx.fillStyle='#73868e'; ctx.fillText('recall', padL, h-1);
+  ctx.textAlign='right'; ctx.fillText('precision', w-padR, padT-1);
+  ctx.save(); ctx.beginPath(); ctx.rect(padL, padT, plotW, plotH); ctx.clip();
+  P.models.forEach(m => { if (!state.shown.has(m.key)) return;
+    ctx.beginPath(); ctx.strokeStyle = COLORS[m.key]; ctx.lineWidth = 1.7;
+    m.curve.forEach(([r,p],i) => { const x=X(r), y=Y(p); i?ctx.lineTo(x,y):ctx.moveTo(x,y); }); ctx.stroke(); });
+  P.models.forEach(m => { if (!state.shown.has(m.key)) return;
+    const r = row(m.key, state.budget);
+    ctx.beginPath(); ctx.arc(X(r.recall), Y(r.precision), 3.6, 0, Math.PI*2);
+    ctx.fillStyle = '#080c0f'; ctx.fill(); ctx.strokeStyle = COLORS[m.key]; ctx.lineWidth = 2; ctx.stroke(); });
+  ctx.restore();
+}
+
+/* ---------- attacks ---------- */
+function attackPanels(){
+  const cap = (P.budgets[state.budget]*100).toFixed(P.budgets[state.budget]*100 < 1 ? 2 : 1) + '% budget';
+  document.querySelector('#fam-table caption').textContent = 'Detection by family at the ' + cap;
+  document.querySelector('#fam-table tbody').innerHTML = FAMS.map((f, i) => {
+    const total = F.families[f];
+    const rates = P.models.map(m => row(m.key, state.budget).fam[i]/total);
+    const best = Math.max(...rates);
+    return `<tr><td>${f}</td><td class="n">${fmt(total)}</td>` +
+      rates.map(r => `<td class="n ${r<0.02?'red':(r<0.5?'amber':'green')}">${(r*100).toFixed(1)}%</td>`).join('') +
+      `<td class="n">${(best*100).toFixed(1)}%</td>
+       <td><span class="bar ${best<0.02?'zero':''}"><i style="width:${Math.max(best*100,0.6).toFixed(1)}%"></i></span></td></tr>`;
+  }).join('');
+  const iso = P.models.map(m => row(m.key, state.budget).fam[2]/F.families.R2L);
+  document.getElementById('fam-note').innerHTML =
+    `<b>R2L and U2R stay dark.</b> At this budget the best detector catches ${(Math.max(...P.models.map(m => row(m.key,state.budget).fam[3]/F.families.U2R))*100).toFixed(1)}% of U2R and ${(Math.max(...iso)*100).toFixed(1)}% of R2L. ` +
+    `That is the honest state of supervised detection on a capture full of unseen attack types, and it is why the alert budget matters more than the headline accuracy.`;
+
+  document.querySelector('#types-table tbody').innerHTML = F.types.map(([t, f, n]) =>
+    `<tr><td>${t}</td><td><span class="tag ${f==='normal'?'nor':'atk'}">${f}</span></td><td class="n">${fmt(n)}</td></tr>`).join('');
+
+  const {ctx, w, h} = fit(document.getElementById('famshare'));
+  const padL = 54, padB = 8, padT = 8;
+  const plotW = w - padL - 40, plotH = h - padB - padT;
+  const totalAtk = F.attacks;
+  ctx.font = '10.5px ui-monospace, monospace'; ctx.textBaseline = 'middle';
+  FAMS.forEach((f, i) => {
+    const y = padT + i*(plotH/4) + 3, bh = plotH/4 - 10;
+    const share = F.families[f]/totalAtk, bw = share*plotW;
+    ctx.fillStyle = '#17252c'; ctx.fillRect(padL, y, plotW, bh);
+    ctx.fillStyle = ['#dfa03a','#d9604a','#48bacb','#9a7fd1'][i]; ctx.fillRect(padL, y, bw, bh);
+    ctx.fillStyle = '#a8bbc2'; ctx.textAlign = 'left'; ctx.fillText(f, 4, y+bh/2);
+    ctx.fillStyle = '#0b1116'; ctx.textAlign = 'right'; ctx.fillText((share*100).toFixed(1)+'%', padL+bw-5, y+bh/2);
+  });
+}
+
+/* ---------- traffic ---------- */
+const FEATURE_LABELS = {duration:'duration (s)', src_bytes:'source bytes', dst_bytes:'destination bytes',
+  count:'connections to same host (2s)', srv_count:'connections to same service (2s)',
+  serror_rate:'SYN error rate', dst_host_srv_count:'same-service count at destination host', same_srv_rate:'same-service rate'};
+
+function featureDist(){
+  const key = state.feature, d = F.feature_dists[key];
+  const {ctx, w, h} = fit(document.getElementById('featdist'));
+  const padL = 34, padR = 10, padT = 10, padB = 20;
+  const plotW = w - padL - padR, plotH = h - padT - padB;
+  const bins = d.normal.length, bw = plotW/bins;
+  const max = Math.max(...d.normal, ...d.attack);
+  const draw = (arr, colour, off) => arr.forEach((c,i) => { const bh = (c/max)*plotH; if (bh>0){ ctx.fillStyle=colour; ctx.fillRect(padL+i*bw+off, padT+plotH-bh, Math.max(1,bw-2), bh); } });
+  draw(d.normal, '#4a5a61', 0); draw(d.attack, '#dfa03a', 1);
+  const scaleNote = F.feature_stats[key].log ? 'log scale, log10(x+1)' : 'linear scale';
+  document.getElementById('feature-scale-val').textContent = scaleNote;
+  ctx.font = '10px ui-monospace, monospace'; ctx.fillStyle = '#73868e'; ctx.textBaseline = 'top';
+  ctx.textAlign = 'left'; ctx.fillText(d.lo, padL, h-14);
+  ctx.textAlign = 'right'; ctx.fillText(d.hi, w-padR, h-14);
+}
+
+function trafficTables(){
+  document.querySelector('#feat-table tbody').innerHTML = Object.keys(F.feature_stats).map(k => {
+    const s = F.feature_stats[k];
+    return `<tr><td>${FEATURE_LABELS[k] || k}</td><td class="n">${s.normal[0]}</td><td class="n">${s.normal[1]}</td><td class="n">${s.attack[0]}</td><td class="n">${s.attack[1]}</td></tr>`;
+  }).join('');
+  document.querySelector('#svc-table tbody').innerHTML = F.services.map(([s,n,a]) =>
+    `<tr><td>${s}</td><td class="n">${fmt(n)}</td><td class="n ${a>0.7?'amber':''}">${pc(a)}</td></tr>`).join('');
+  document.querySelector('#proto-table tbody').innerHTML = F.protocols.map(([s,n,a]) =>
+    `<tr><td>${s}</td><td class="n">${fmt(n)}</td><td class="n ${a>0.7?'amber':''}">${pc(a)}</td></tr>`).join('');
+}
+
+function scatter(){
+  const {ctx, w, h} = fit(document.getElementById('scatter'));
+  const padL = 30, padB = 22, padT = 8, padR = 8;
+  const plotW = w - padL - padR, plotH = h - padT - padB;
+  const maxX = 8, maxY = 8;
+  ctx.strokeStyle = '#15222a';
+  for (let k=0;k<=4;k++){ const v = k/4;
+    ctx.beginPath(); ctx.moveTo(padL, padT+plotH-v*plotH); ctx.lineTo(w-padR, padT+plotH-v*plotH); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(padL+v*plotW, padT); ctx.lineTo(padL+v*plotW, padT+plotH); ctx.stroke(); }
+  F.scatter.forEach(([x,y,c]) => {
+    ctx.beginPath();
+    ctx.arc(padL + Math.min(x,maxX)/maxX*plotW, padT + plotH - Math.min(y,maxY)/maxY*plotH, c ? 2.1 : 1.6, 0, Math.PI*2);
+    ctx.fillStyle = c ? 'rgba(223,160,58,.75)' : 'rgba(120,140,148,.45)';
+    ctx.fill();
+  });
+  ctx.font = '10px ui-monospace, monospace'; ctx.fillStyle = '#73868e'; ctx.textBaseline='top';
+  ctx.textAlign='left'; ctx.fillText('src bytes 1 → 10⁸', padL, h-16);
+  ctx.textAlign='right'; ctx.fillText('dst bytes → 10⁸', w-padR, h-16);
+}
+
+/* ---------- evaluation ---------- */
+function evalTable(){
+  document.querySelector('#eval-table tbody').innerHTML = M.comparison.map(c => {
+    const k = c.model.toLowerCase().indexOf('isolation') === 0 ? 'isolation_forest' : (c.model.toLowerCase().indexOf('logistic') === 0 ? 'logistic' : 'lightgbm');
+    return `<tr><td><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${COLORS[k]};margin-right:7px"></span>${c.model}</td>
+      <td class="n">${c.pr_auc.toFixed(3)}</td><td class="n">${c.roc_auc.toFixed(3)}</td><td class="n">${fmt(c.caught)}</td>
+      <td class="n">${(c.recall*100).toFixed(1)}%</td><td class="n">${fmt(c.alerts)}</td></tr>`;
+  }).join('');
+}
+
+/* ---------- shared controls ---------- */
+const budgetInput = document.getElementById('budget');
+budgetInput.max = String(P.budgets.length-1);
+budgetInput.value = String(state.budget);
+budgetInput.addEventListener('input', () => { state.budget = Number(budgetInput.value); state.page = 0; refresh(); });
+
+const presets = document.getElementById('presets');
+[0.005,0.01,0.05,0.10].forEach(t => {
+  const b = document.createElement('button');
+  b.type='button'; b.className='preset'; b.dataset.target = String(t);
+  b.textContent = (t*100).toFixed(t<0.01?1:0)+'%';
+  b.addEventListener('click', () => {
+    let best=0, gap=Infinity;
+    P.budgets.forEach((v,i) => { const d = Math.abs(Math.log(v)-Math.log(t)); if (d<gap){gap=d;best=i;} });
+    state.budget = best; budgetInput.value = String(best); state.page = 0; refresh();
+  });
+  presets.appendChild(b);
+});
+
+document.getElementById('model').addEventListener('change', e => { state.model = e.target.value; refresh(); });
+
+const famSelect = document.getElementById('f-family');
+famSelect.innerHTML = '<option value="all">all</option>' + ['normal'].concat(FAMS).map(f => `<option value="${f}">${f}</option>`).join('');
+famSelect.addEventListener('change', e => { state.fam = e.target.value; state.page = 0; explorer(); });
+document.getElementById('f-verdict').addEventListener('change', e => { state.verdict = e.target.value; state.page = 0; explorer(); });
+document.getElementById('f-sort').addEventListener('change', e => { state.sort = e.target.value; state.page = 0; explorer(); });
+document.getElementById('prev-page').addEventListener('click', () => { state.page = Math.max(0, state.page-1); explorer(); });
+document.getElementById('next-page').addEventListener('click', () => { state.page += 1; explorer(); });
+
+const featSelect = document.getElementById('feature');
+featSelect.innerHTML = Object.keys(FEATURE_LABELS).map(k => `<option value="${k}">${FEATURE_LABELS[k]}</option>`).join('');
+featSelect.value = state.feature;
+featSelect.addEventListener('change', e => { state.feature = e.target.value; featureDist(); });
+
+const legend = document.getElementById('pr-legend');
+legend.innerHTML = P.models.map(m => `<button type="button" data-model="${m.key}" aria-pressed="true"><i style="background:${COLORS[m.key]}"></i>${m.name} · ${m.pr_auc.toFixed(3)}</button>`).join('');
+legend.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+  const k = b.dataset.model;
+  if (state.shown.has(k)) { if (state.shown.size === 1) return; state.shown.delete(k); } else state.shown.add(k);
+  b.setAttribute('aria-pressed', state.shown.has(k)); prChart(); });
+
+/* ---------- refresh ---------- */
+function refresh(){
+  const b = P.budgets[state.budget];
+  document.getElementById('budget-chip').textContent = 'budget ' + (b*100).toFixed(b*100<1?2:1) + '%';
+  const r = row(state.model, state.budget);
+  document.getElementById('threshold-val').textContent = r.thr.toFixed(4);
+  document.getElementById('flagged-val').textContent = fmt(r.alerts) + ' of ' + fmt(F.rows);
+  Array.prototype.forEach.call(presets.children, el => {
+    el.setAttribute('aria-pressed', String(Math.abs(Math.log(b) - Math.log(Number(el.dataset.target))) < 0.12));
+  });
+  document.querySelector('#cmp-budget caption').textContent = 'At a ' + (b*100).toFixed(b*100<1?2:1) + '% budget';
+  document.querySelector('#cmp-budget tbody').innerHTML = P.models.map(m => {
+    const x = row(m.key, state.budget);
+    return `<tr><td>${m.name}</td><td class="n">${fmt(x.caught)}</td><td class="n">${(x.recall*100).toFixed(1)}%</td><td class="n">${fmt(x.alerts)}</td><td class="n">${fmt(x.fp)}</td></tr>`;
+  }).join('');
+  kpis(); scoreHist(); explorer(); prChart(); attackPanels();
+  if (document.querySelector('.view[data-view="attacks"]').classList.contains('active')) famShareRedraw();
+}
+function famShareRedraw(){ /* canvas sized on demand */ }
+
+const draw = {overview:() => { kpis(); donut(); famBars(); },
+              detection:() => { scoreHist(); explorer(); },
+              comparison:() => { prChart(); },
+              attacks:() => { attackPanels(); },
+              traffic:() => { featureDist(); trafficTables(); scatter(); },
+              evaluation:() => { evalTable(); }};
+
+/* ---------- boot ---------- */
+requestAnimationFrame(function(){
+  evalTable(); trafficTables(); kpis(); donut(); famBars(); scoreHist(); explorer(); prChart(); attackPanels(); featureDist(); scatter();
+  refresh();
+  go((location.hash || '#overview').slice(1));
+});
+let raf = null;
+window.addEventListener('resize', () => { if (raf) cancelAnimationFrame(raf); raf = requestAnimationFrame(() => draw[(location.hash||'#overview').slice(1)] && draw[(location.hash||'#overview').slice(1)]()); });
+</script>
+</body>
+</html>
