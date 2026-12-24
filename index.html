@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Intrusion detection platform — NSL-KDD</title>
+<meta name="description" content="A network intrusion detection workspace over the NSL-KDD test capture: detection, detector comparison, attack families, traffic features and the original model evaluation.">
+<style>
+  :root{
+    --bg:#080c0f; --bg-2:#0b1116; --panel:#0e161b; --panel-2:#111c22; --line:#1c2a32; --line-2:#16232a;
+    --ink:#dde8ec; --ink-2:#a8bbc2; --muted:#73868e;
+    --cyan:#48bacb; --amber:#dfa03a; --red:#d9604a; --green:#4fa87d; --violet:#9a7fd1;
+    --iso:#48bacb; --log:#8f9aa0; --lgbm:#dfa03a;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    --side:236px; --pad:clamp(14px,2.4vw,30px);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{background:var(--bg);color:var(--ink);font:14px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
+  a{color:var(--cyan);text-decoration:none} a:hover{text-decoration:underline}
+  .num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+  /* ---------- sidebar ---------- */
+  .side{position:fixed;inset:0 auto 0 0;width:var(--side);background:var(--bg-2);border-right:1px solid var(--line);display:flex;flex-direction:column;z-index:40}
+  .brand{display:flex;align-items:center;gap:9px;padding:16px 16px 14px;border-bottom:1px solid var(--line)}
+  .brand svg{flex:none}
+  .brand b{font-size:13.5px;letter-spacing:-.01em;font-weight:650}
+  .brand small{display:block;font:10px/1.4 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+  nav{padding:10px 8px;display:flex;flex-direction:column;gap:2px}
+  .nav-item{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:6px;background:none;border:0;color:var(--ink-2);font:13px/1.2 var(--sans);text-align:left;cursor:pointer;width:100%}
+  .nav-item:hover{background:#111b21;color:var(--ink)}
+  .nav-item[aria-current="page"]{background:#0f2429;color:#fff;box-shadow:inset 2px 0 0 var(--cyan)}
+  .nav-item .ix{font:10px/1 var(--mono);color:var(--muted);width:14px}
+  .nav-item[aria-current="page"] .ix{color:var(--cyan)}
+  .side-foot{margin-top:auto;padding:12px 14px;border-top:1px solid var(--line);font:10.5px/1.6 var(--mono);color:var(--muted)}
+  .side-foot b{color:var(--ink-2);font-weight:600}
+
+  /* ---------- main ---------- */
+  .main{margin-left:var(--side);min-height:100vh;display:flex;flex-direction:column}
+  .top{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px var(--pad);background:rgba(8,12,15,.88);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+  .top h1{margin:0;font-size:16px;letter-spacing:-.01em;font-weight:620}
+  .top .sub{font:11px/1.4 var(--mono);color:var(--muted);letter-spacing:.04em}
+  .chips{margin-left:auto;display:flex;gap:7px;flex-wrap:wrap}
+  .chip{font:10.5px/1 var(--mono);color:var(--ink-2);border:1px solid var(--line);border-radius:4px;padding:5px 8px;background:var(--panel)}
+  .chip.warn{border-color:#4a3a1a;background:#1b1509;color:var(--amber)}
+  .menu-btn{display:none;background:var(--panel);border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:6px 9px;font:12px/1 var(--sans)}
+
+  main.content{padding:var(--pad);max-width:1180px;width:100%}
+  .view{display:none}
+  .view.active{display:block}
+  .view-head{margin:0 0 18px}
+  .view-head h2{margin:0 0 6px;font-size:clamp(19px,2.2vw,24px);letter-spacing:-.02em;font-weight:640}
+  .view-head p{margin:0;color:var(--muted);font-size:13.5px;max-width:78ch}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:9px}
+  .card + .card{margin-top:14px}
+  .card-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding:13px 15px 0}
+  .card-head h3{margin:0;font-size:13.5px;font-weight:600;letter-spacing:-.005em}
+  .card-head p{margin:0;color:var(--muted);font-size:12px}
+  .card-body{padding:12px 15px 15px}
+
+  /* KPI */
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:9px;background:var(--panel);overflow:hidden}
+  .kpi{padding:13px 15px;border-left:1px solid var(--line-2)}
+  .kpi:first-child{border-left:0}
+  .kpi dt{font:10px/1.3 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0 0 7px}
+  .kpi dd{margin:0;font:600 clamp(18px,2.1vw,23px)/1.1 var(--mono);letter-spacing:-.02em}
+  .kpi dd span{font:11px/1 var(--mono);color:var(--muted);margin-left:4px}
+  .kpi p{margin:5px 0 0;font-size:11.5px;color:var(--muted)}
+
+  .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+  .grid-3{display:grid;grid-template-columns:1.2fr .8fr;gap:14px;align-items:start}
+
+  canvas{display:block;width:100%}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font:11px/1 var(--mono);color:var(--muted);margin-top:8px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+  .legend button{display:inline-flex;align-items:center;background:none;border:0;color:var(--muted);font:inherit;cursor:pointer;padding:0}
+  .legend button[aria-pressed="false"]{opacity:.4}
+
+  /* controls */
+  .controls{display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding:12px 15px;border-bottom:1px solid var(--line-2)}
+  .ctl{display:flex;flex-direction:column;gap:5px;min-width:150px}
+  .ctl label{font:10px/1 var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+  .ctl .val{font:600 13px/1 var(--mono)}
+  input[type=range]{width:100%;accent-color:var(--cyan);height:20px;margin:0}
+  select{background:var(--panel-2);color:var(--ink);border:1px solid var(--line);border-radius:5px;padding:6px 8px;font:12px/1 var(--sans)}
+  .presets{display:flex;gap:5px;flex-wrap:wrap}
+  .preset{font:11px/1 var(--mono);color:var(--ink-2);background:var(--panel-2);border:1px solid var(--line);border-radius:4px;padding:5px 8px;cursor:pointer}
+  .preset:hover{color:var(--ink);border-color:#2c4149}
+  .preset[aria-pressed="true"]{background:#0d2b31;border-color:#2b6b76;color:var(--cyan)}
+
+  /* tables */
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  caption{caption-side:top;text-align:left;padding:12px 15px 8px;font:10px/1.3 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  th,td{padding:8px 15px;text-align:right;border-bottom:1px solid var(--line-2)}
+  th:first-child,td:first-child{text-align:left}
+  thead th{font:10px/1.3 var(--mono);letter-spacing:.05em;color:var(--muted);font-weight:500;border-bottom:1px solid var(--line)}
+  tbody tr:last-child td{border-bottom:0}
+  td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
+  tbody tr:hover{background:#0f181d}
+  .bar{position:relative;display:block;height:6px;background:#17252c;min-width:70px}
+  .bar i{position:absolute;left:0;top:0;bottom:0;background:var(--cyan)}
+  .bar.zero i{background:var(--red)}
+  .muted{color:var(--muted)} .red{color:var(--red)} .amber{color:var(--amber)} .green{color:var(--green)}
+  .tag{font:10px/1 var(--mono);padding:3px 6px;border-radius:3px;border:1px solid var(--line);color:var(--ink-2)}
+  .tag.atk{border-color:#4a2a22;background:#1c1210;color:#e2917e}
+  .tag.nor{border-color:#22323a;background:#0f1a1f;color:#9fb3ba}
+
+  .pager{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:10px 15px;border-top:1px solid var(--line-2);font:11.5px/1 var(--mono);color:var(--muted)}
+  .btn{background:var(--panel-2);border:1px solid var(--line);color:var(--ink);border-radius:5px;padding:6px 10px;font:12px/1 var(--sans);cursor:pointer}
+  .btn:hover{border-color:#2c4149}
+  .btn[disabled]{opacity:.4;cursor:default}
+
+  .note{font-size:12.5px;color:var(--muted);margin:10px 0 0}
+  .callout{margin:12px 15px 15px;padding:11px 13px;border-left:2px solid var(--violet);background:#12121c;font-size:12.5px;color:var(--ink-2)}
+  .callout b{color:var(--ink)}
+  .prose{display:grid;grid-template-columns:1fr 1fr;gap:22px;padding:14px 15px 16px}
+  .prose h3{margin:0 0 7px;font:10px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+  .prose p,.prose li{font-size:13px;color:var(--ink-2);margin:0 0 8px}
+  .prose ul{margin:0;padding-left:16px}
+  .prose b{color:var(--ink)}
+
+  @media (max-width:960px){
+    .side{transform:translateX(-100%);transition:transform .18s}
+    .side.open{transform:none}
+    .main{margin-left:0}
+    .menu-btn{display:inline-block}
+    .kpis{grid-template-columns:1fr 1fr}
+    .kpi:nth-child(3){border-left:0}
+    .kpi:nth-child(n+3){border-top:1px solid var(--line-2)}
+    .grid-2,.grid-3{grid-template-columns:1fr}
+    .prose{grid-template-columns:1fr}
+  }
+  @media (max-width:560px){
+    .top{gap:8px}
+    .top h1{font-size:15px}
+    .chips{width:100%;margin-left:0}
+    .chip{font-size:10px}
+    th,td{padding:7px 10px}
+    caption{padding:10px 10px 6px}
+    .card-head{padding:11px 12px 0}
+    .card-body{padding:10px 12px 12px}
+    .controls{padding:10px 12px;gap:10px}
+    .ctl{min-width:130px;flex:1 1 130px}
+    .pager{padding:9px 12px}
+    .callout{margin:10px 12px 12px}
+    .prose{padding:12px 12px 14px}
+  }
+  @media (max-width:560px){
+    .card{overflow-x:auto}
+    table{min-width:540px}
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<aside class="side" id="side">
+  <div class="brand">
+    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 20 6v6.2c0 4.6-3.2 7.6-8 9.3-4.8-1.7-8-4.7-8-9.3V6l8-3.5Z" fill="none" stroke="#48bacb" stroke-width="1.5"/><path d="M8.2 12.3l2.6 2.6 5-5.4" fill="none" stroke="#dde8ec" stroke-width="1.7" stroke-linecap="round"/></svg>
+    <span><b>Sentinel</b><small>intrusion analysis</small></span>
+  </div>
+  <nav id="nav" aria-label="Sections">
+    <button class="nav-item" data-view="overview"><span class="ix">01</span>Security overview</button>
+    <button class="nav-item" data-view="detection"><span class="ix">02</span>Intrusion detection</button>
+    <button class="nav-item" data-view="comparison"><span class="ix">03</span>Detector comparison</button>
+    <button class="nav-item" data-view="attacks"><span class="ix">04</span>Attack analysis</button>
+    <button class="nav-item" data-view="traffic"><span class="ix">05</span>Traffic analysis</button>
+    <button class="nav-item" data-view="evaluation"><span class="ix">06</span>Model evaluation</button>
+  </nav>
+  <div class="side-foot">
+    capture <b>NSL-KDD</b><br>
+    22,544 test connections<br>
+    static replay · no sensor
+  </div>
+</aside>
+
+<div class="main">
+  <div class="top">
+    <button class="menu-btn" id="menu">Sections</button>
+    <div>
+      <h1 id="top-title">Security overview</h1>
+      <div class="sub" id="top-sub">NSL-KDD test capture · 22,544 connections · three detectors</div>
+    </div>
+    <div class="chips">
+      <span class="chip">trained on 125,973 connections</span>
+      <span class="chip" id="budget-chip">budget 1.0%</span>
+      <span class="chip warn">no live traffic</span>
+    </div>
+  </div>
+
+  <main class="content">
+
+    <!-- 01 OVERVIEW -->
+    <section class="view" data-view="overview" aria-labelledby="h-overview">
+      <div class="view-head">
+        <h2 id="h-overview">What this capture contains</h2>
+        <p>A held-out capture of 22,544 connections from a different network than the models were trained on. Everything below is measured on it; nothing is live.</p>
+      </div>
+      <dl class="kpis" id="kpis"></dl>
+
+      <div class="grid-2" style="margin-top:14px">
+        <div class="card">
+          <div class="card-head"><h3>Traffic mix</h3><p>normal against attack connections</p></div>
+          <div class="card-body"><canvas id="donut" height="190" role="img" aria-label="Share of normal and attack connections"></canvas>
+            <div class="legend"><span><i style="background:#4a5a61"></i>normal</span><span><i style="background:var(--amber)"></i>attack</span></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Attack families</h3><p>connections per family</p></div>
+          <div class="card-body"><canvas id="fambars" height="190" role="img" aria-label="Connections per attack family"></canvas></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>Detection at the current budget</h3><p id="overview-budget-note">1% of normal traffic allowed to raise an alarm</p></div>
+        <div class="card-body">
+          <table id="overview-table">
+            <thead><tr><th scope="col">Detector</th><th scope="col">Caught</th><th scope="col">Recall</th><th scope="col">Alerts</th><th scope="col">Precision</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 DETECTION -->
+    <section class="view" data-view="detection" aria-labelledby="h-detection">
+      <div class="view-head">
+        <h2 id="h-detection">Classifying connections</h2>
+        <p>Every connection gets a score from the selected detector, and the threshold turns that score into a verdict. Move the budget to move the threshold; the verdicts and the counts below follow it.</p>
+      </div>
+
+      <div class="card">
+        <div class="controls">
+          <div class="ctl" style="flex:1 1 260px">
+            <label for="budget">False-positive budget</label>
+            <input id="budget" type="range" min="0" max="0" step="1" value="0" aria-label="False-positive budget">
+            <div class="presets" id="presets"></div>
+          </div>
+          <div class="ctl"><label for="model">Detector</label>
+            <select id="model">
+              <option value="isolation_forest">Isolation Forest</option>
+              <option value="logistic">Logistic regression</option>
+              <option value="lightgbm">LightGBM</option>
+            </select>
+          </div>
+          <div class="ctl"><label>Threshold</label><div class="val" id="threshold-val">—</div></div>
+          <div class="ctl"><label>Flagged</label><div class="val" id="flagged-val">—</div></div>
+        </div>
+        <div class="card-body">
+          <canvas id="scorehist" height="180" role="img" aria-label="Score distribution with the current threshold"></canvas>
+          <div class="legend"><span><i style="background:#4a5a61"></i>normal</span><span><i style="background:var(--amber)"></i>attack</span><span><i style="background:var(--red);height:2px"></i>threshold</span></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>Connection records</h3><p id="explorer-note">a sample of the capture, with the detector's score and the threshold's verdict</p></div>
+        <div class="controls" style="border-top:1px solid var(--line-2)">
+          <div class="ctl"><label for="f-family">Family</label><select id="f-family"></select></div>
+          <div class="ctl"><label for="f-verdict">Verdict</label><select id="f-verdict">
+            <option value="all">all</option><option value="flagged">flagged</option><option value="clear">below threshold</option></select></div>
+          <div class="ctl"><label for="f-sort">Sort</label><select id="f-sort">
+            <option value="index">capture order</option><option value="score">score, high to low</option><option value="bytes">source bytes, high to low</option></select></div>
+        </div>
+        <table id="explorer">
+          <thead><tr><th scope="col">#</th><th scope="col">proto</th><th scope="col">service</th><th scope="col">duration</th><th scope="col">src B</th><th scope="col">dst B</th><th scope="col">family</th><th scope="col">score</th><th scope="col">verdict</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <div class="pager"><span id="explorer-count">—</span><span><button class="btn" id="prev-page">Prev</button> <button class="btn" id="next-page">Next</button></span></div>
+      </div>
+    </section>
+
+    <!-- 03 COMPARISON -->
+    <section class="view" data-view="comparison" aria-labelledby="h-comparison">
+      <div class="view-head">
+        <h2 id="h-comparison">Three detectors, one budget</h2>
+        <p>The same threshold policy applied to three models. At 1% the ranking of the models reverses depending on what you measure, which is the finding of the project.</p>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Precision and recall</h3><p>each curve is one detector; the marker is the budget</p></div>
+        <div class="card-body"><canvas id="pr" height="320" role="img" aria-label="Precision-recall curves for three detectors"></canvas>
+          <div class="legend" id="pr-legend"></div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <table id="cmp-table">
+            <caption>At a 1% false-positive rate</caption>
+            <thead><tr><th scope="col">Detector</th><th scope="col">PR-AUC</th><th scope="col">ROC-AUC</th><th scope="col">Caught</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="callout"><b>The ranking trap.</b> LightGBM has the best PR-AUC and ROC-AUC, and catches 2,047 fewer attacks than an isolation forest that never saw a label. On a held-out slice of its own capture the same LightGBM catches 100% of attacks; here it catches 38.4%.</div>
+        </div>
+        <div class="card">
+          <table id="cmp-budget">
+            <caption id="cmp-budget-cap">At the current budget</caption>
+            <thead><tr><th scope="col">Detector</th><th scope="col">Caught</th><th scope="col">Recall</th><th scope="col">Alerts</th><th scope="col">False alarms</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 04 ATTACKS -->
+    <section class="view" data-view="attacks" aria-labelledby="h-attacks">
+      <div class="view-head">
+        <h2 id="h-attacks">What the attacks are</h2>
+        <p>Four families and 38 attack types in this capture. The rare families are where every detector fails, and the table shows it at the current budget.</p>
+      </div>
+      <div class="card">
+        <table id="fam-table">
+          <caption>Detection by family at the current budget</caption>
+          <thead><tr><th scope="col">Family</th><th scope="col">Connections</th><th scope="col">Isolation Forest</th><th scope="col">Logistic</th><th scope="col">LightGBM</th><th scope="col">Best rate</th><th scope="col" style="width:120px"></th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <div class="callout" id="fam-note"></div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <table id="types-table">
+            <caption>Most common attack types</caption>
+            <thead><tr><th scope="col">Type</th><th scope="col">Family</th><th scope="col">Connections</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Family share</h3><p>of all attack connections</p></div>
+          <div class="card-body"><canvas id="famshare" height="200" role="img" aria-label="Share of attacks by family"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 05 TRAFFIC -->
+    <section class="view" data-view="traffic" aria-labelledby="h-traffic">
+      <div class="view-head">
+        <h2 id="h-traffic">The traffic behind the scores</h2>
+        <p>The 41 connection features are in the repository, so this section is measured, not illustrated: distributions, class medians and a byte-level scatter straight from the test capture.</p>
+      </div>
+      <div class="card">
+        <div class="controls">
+          <div class="ctl"><label for="feature">Feature</label><select id="feature"></select></div>
+          <div class="ctl" style="flex:1 1 200px"><label id="feature-scale">scale</label><div class="val" id="feature-scale-val">—</div></div>
+        </div>
+        <div class="card-body"><canvas id="featdist" height="200" role="img" aria-label="Distribution of the selected feature by class"></canvas>
+          <div class="legend"><span><i style="background:#4a5a61"></i>normal</span><span><i style="background:var(--amber)"></i>attack</span></div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <table id="feat-table">
+            <caption>Class medians and 95th percentile</caption>
+            <thead><tr><th scope="col">Feature</th><th scope="col">normal p50</th><th scope="col">normal p95</th><th scope="col">attack p50</th><th scope="col">attack p95</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Bytes per connection</h3><p>source against destination, log scale</p></div>
+          <div class="card-body"><canvas id="scatter" height="240" role="img" aria-label="Source bytes against destination bytes, by class"></canvas>
+            <div class="legend"><span><i style="background:#4a5a61"></i>normal</span><span><i style="background:var(--amber)"></i>attack</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <table id="svc-table">
+            <caption>Busiest services</caption>
+            <thead><tr><th scope="col">Service</th><th scope="col">Connections</th><th scope="col">Attack share</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="card">
+          <table id="proto-table">
+            <caption>Protocols</caption>
+            <thead><tr><th scope="col">Protocol</th><th scope="col">Connections</th><th scope="col">Attack share</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="callout">Features are the ones NSL-KDD ships per connection: duration, bytes, service, flag, error rates, host and service counts. Nothing here is synthesised, and no feature is shown that the capture does not contain.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 06 EVALUATION -->
+    <section class="view" data-view="evaluation" aria-labelledby="h-eval">
+      <div class="view-head">
+        <h2 id="h-eval">How the numbers were produced</h2>
+        <p>The original research, unchanged. The page recomputes these figures from the committed scores every time it is built, and the build stops if they drift.</p>
+      </div>
+      <div class="card">
+        <table id="eval-table">
+          <caption>Test set, 22,544 connections</caption>
+          <thead><tr><th scope="col">Model</th><th scope="col">PR-AUC</th><th scope="col">ROC-AUC</th><th scope="col">Caught @1%</th><th scope="col">Recall</th><th scope="col">Alerts</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <div class="prose">
+          <div>
+            <h3>Method</h3>
+            <p>NSL-KDD, 125,973 training connections and 22,544 test connections. 41 features per connection, 38 attack types grouped into four families. No shuffling: the test set is a different capture and contains attack types the training file does not.</p>
+            <p>Isolation Forest is trained on normal traffic only. Logistic regression and LightGBM are supervised. Every figure is measured at the threshold that flags 1% of normal traffic.</p>
+          </div>
+          <div>
+            <h3>Limits</h3>
+            <ul>
+              <li><b>No live traffic.</b> Nothing is captured, monitored or blocked. This is a replay of a fixed file.</li>
+              <li><b>One capture.</b> Results do not transfer to another network without re-measuring.</li>
+              <li><b>Rare families are missed.</b> R2L and U2R are almost never caught at a tight budget.</li>
+              <li><b>Binary verdicts.</b> The detectors say attack or not; they do not classify the family.</li>
+              <li><b>The test set is old.</b> NSL-KDD dates from 2009 and its traffic is not today's traffic.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="prose">
+          <div>
+            <h3>Data sources</h3>
+            <p>NSL-KDD, the cleaned version of KDD Cup 99, from <a href="https://github.com/defcom17/NSL_KDD">github.com/defcom17/NSL_KDD</a>. Both files are in this repository, unmodified.</p>
+          </div>
+          <div>
+            <h3>Reproduce</h3>
+            <p><span class="num">python train.py</span> writes the metrics, the scores and the charts. <span class="num">python build_demo.py</span> rebuilds this page and checks every published figure against them.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<script>
+const P = {"budgets":[0.001,0.0011,0.0012,0.0014,0.0015,0.0017,0.0019,0.0021,0.0024,0.0026,0.0029,0.0032,0.0036,0.004,0.0045,0.005,0.0055,0.0062,0.0069,0.0077,0.0085,0.0095,0.01,0.0106,0.0117,0.0131,0.0145,0.0162,0.018,0.0201,0.0223,0.0249,0.0277,0.0308,0.0343,0.0381,0.0425,0.0473,0.05,0.0526,0.0585,0.0652,0.0725,0.0807,0.0898,0.1],"models":[{"key":"isolation_forest","name":"Isolation Forest","note":"trained on normal traffic only","roc_auc":0.9403,"pr_auc":0.9526,"curve":[[0.0002,1.0],[0.0363,1.0],[0.0492,0.9984],[0.0697,0.9989],[0.0916,0.9992],[0.1093,0.9986],[0.1243,0.9981],[0.1328,0.9982],[0.1431,0.9973],[0.1536,0.9955],[0.1681,0.9954],[0.1866,0.9954],[0.2094,0.9956],[0.2298,0.9959],[0.2498,0.9963],[0.2665,0.9951],[0.2792,0.9953],[0.2899,0.9952],[0.2988,0.9948],[0.3134,0.9946],[0.3288,0.9946],[0.3479,0.9944],[0.3632,0.9947],[0.3775,0.9943],[0.3881,0.9944],[0.4022,0.9944],[0.4178,0.9937],[0.4318,0.993],[0.4446,0.992],[0.4566,0.9917],[0.4676,0.9912],[0.4788,0.9913],[0.4934,0.9914],[0.5038,0.9905],[0.5114,0.9896],[0.5187,0.9883],[0.5286,0.9873],[0.5418,0.9867],[0.5512,0.9847],[0.5597,0.9824],[0.5679,0.9805],[0.5772,0.9787],[0.5857,0.9778],[0.5944,0.9773],[0.6032,0.9762],[0.6122,0.9744],[0.6284,0.9741],[0.6376,0.9543],[0.649,0.9365],[0.6601,0.9345],[0.6714,0.9322],[0.6819,0.9313],[0.6926,0.9309],[0.7039,0.9296],[0.7153,0.929],[0.7244,0.927],[0.7323,0.9255],[0.7391,0.9225],[0.7456,0.9203],[0.7552,0.9188],[0.764,0.9172],[0.7689,0.9139],[0.7739,0.9107],[0.7792,0.9079],[0.7846,0.9054],[0.7894,0.9016],[0.794,0.8985],[0.8013,0.8971],[0.8067,0.8947],[0.8146,0.8913],[0.828,0.8883],[0.844,0.8855],[0.8597,0.8852],[0.865,0.8829],[0.8706,0.881],[0.8761,0.8784],[0.882,0.8759],[0.8858,0.8718],[0.8893,0.8676],[0.8935,0.8636],[0.9011,0.8607],[0.9061,0.8575],[0.91,0.8534],[0.9169,0.8511],[0.9218,0.8477],[0.9257,0.8439],[0.9282,0.8397],[0.9303,0.8355],[0.9323,0.8314],[0.9349,0.8274],[0.9374,0.8237],[0.9396,0.8196],[0.9411,0.8149],[0.9421,0.8103],[0.9448,0.8068],[0.9479,0.8031],[0.9506,0.7993],[0.9557,0.7966],[0.9606,0.7934],[0.9684,0.7917],[0.9804,0.7915],[0.9854,0.7886],[0.9885,0.7853],[0.9944,0.7828],[0.999,0.7798],[0.9997,0.7756],[0.9999,0.7713],[0.9999,0.7666],[1.0,0.7621],[1.0,0.7578],[1.0,0.7536],[1.0,0.7492],[1.0,0.7451],[1.0,0.7409],[1.0,0.7368],[1.0,0.7328],[1.0,0.7288],[1.0,0.7246],[1.0,0.7205],[1.0,0.7165],[1.0,0.7127],[1.0,0.7088],[1.0,0.7049],[1.0,0.7012],[1.0,0.6974],[1.0,0.6935],[1.0,0.6897],[1.0,0.6859],[1.0,0.6823],[1.0,0.6787],[1.0,0.6752],[1.0,0.6716],[1.0,0.668],[1.0,0.6645],[1.0,0.6611],[1.0,0.6577],[1.0,0.6538],[1.0,0.6505],[1.0,0.6472],[1.0,0.6437],[1.0,0.6404],[1.0,0.6369],[1.0,0.6335],[1.0,0.6297],[1.0,0.6264],[1.0,0.6234],[1.0,0.6196],[1.0,0.6161],[1.0,0.6129],[1.0,0.6097],[1.0,0.6061],[1.0,0.6023],[1.0,0.5983],[1.0,0.5945],[1.0,0.5909],[1.0,0.5871],[1.0,0.5816],[1.0,0.5755],[1.0,0.5724],[1.0,0.5692]],"rows":[{"budget":0.001,"thr":0.616174,"alerts":2016,"fp":10,"caught":2006,"recall":0.156315748460999,"precision":0.9950396825396826,"fam":[1252,0,754,0]},{"budget":0.0011,"thr":0.613905,"alerts":2285,"fp":11,"caught":2274,"recall":0.17719940777682539,"precision":0.9951859956236324,"fam":[1500,0,774,0]},{"budget":0.0012,"thr":0.612157,"alerts":2617,"fp":12,"caught":2605,"recall":0.20299228551390947,"precision":0.9954145968666412,"fam":[1808,1,796,0]},{"budget":0.0014,"thr":0.608491,"alerts":3267,"fp":14,"caught":3253,"recall":0.25348710356113147,"precision":0.9957147229874502,"fam":[2406,1,846,0]},{"budget":0.0015,"thr":0.60826,"alerts":3295,"fp":17,"caught":3278,"recall":0.2554352061092496,"precision":0.9948406676783005,"fam":[2426,1,851,0]},{"budget":0.0017,"thr":0.60826,"alerts":3295,"fp":17,"caught":3278,"recall":0.2554352061092496,"precision":0.9948406676783005,"fam":[2426,1,851,0]},{"budget":0.0019,"thr":0.6027,"alerts":3818,"fp":19,"caught":3799,"recall":0.2960336632120315,"precision":0.9950235725510739,"fam":[2854,1,944,0]},{"budget":0.0021,"thr":0.602211,"alerts":3872,"fp":21,"caught":3851,"recall":0.3000857165121172,"precision":0.9945764462809917,"fam":[2891,1,959,0]},{"budget":0.0024,"thr":0.5987,"alerts":4356,"fp":24,"caught":4332,"recall":0.3375672095379101,"precision":0.9944903581267218,"fam":[3281,2,1049,0]},{"budget":0.0026,"thr":0.596145,"alerts":4691,"fp":26,"caught":4665,"recall":0.3635159354788436,"precision":0.9944574717544233,"fam":[3558,2,1105,0]},{"budget":0.0029,"thr":0.591436,"alerts":5114,"fp":29,"caught":5085,"recall":0.39624405828722825,"precision":0.9943292921392256,"fam":[3875,2,1208,0]},{"budget":0.0032,"thr":0.590029,"alerts":5296,"fp":32,"caught":5264,"recall":0.41019247253175406,"precision":0.9939577039274925,"fam":[4016,2,1246,0]},{"budget":0.0036,"thr":0.589053,"alerts":5399,"fp":35,"caught":5364,"recall":0.4179848827242266,"precision":0.9935173180218559,"fam":[4091,2,1270,1]},{"budget":0.004,"thr":0.587351,"alerts":5567,"fp":39,"caught":5528,"recall":0.4307644354398816,"precision":0.9929944314711694,"fam":[4225,2,1300,1]},{"budget":0.0045,"thr":0.58616,"alerts":5688,"fp":45,"caught":5643,"recall":0.43972570716122494,"precision":0.9920886075949367,"fam":[4315,2,1325,1]},{"budget":0.005,"thr":0.58321,"alerts":5903,"fp":49,"caught":5854,"recall":0.45616769266734203,"precision":0.9916991360325258,"fam":[4481,2,1370,1]},{"budget":0.0055,"thr":0.580567,"alerts":6073,"fp":54,"caught":6019,"recall":0.4690251694849217,"precision":0.9911081837642022,"fam":[4614,3,1401,1]},{"budget":0.0062,"thr":0.571952,"alerts":6489,"fp":62,"caught":6427,"recall":0.5008182030702096,"precision":0.9904453690861458,"fam":[4919,14,1491,3]},{"budget":0.0069,"thr":0.564023,"alerts":6626,"fp":68,"caught":6558,"recall":0.5110262604223487,"precision":0.9897373981285844,"fam":[4953,18,1582,5]},{"budget":0.0077,"thr":0.560116,"alerts":6703,"fp":75,"caught":6628,"recall":0.5164809475570794,"precision":0.9888109801581382,"fam":[4965,22,1635,6]},{"budget":0.0085,"thr":0.554046,"alerts":6792,"fp":83,"caught":6709,"recall":0.5227927998129821,"precision":0.9877797408716137,"fam":[4984,26,1689,10]},{"budget":0.0095,"thr":0.547658,"alerts":7009,"fp":93,"caught":6916,"recall":0.5389230889114003,"precision":0.9867313454130404,"fam":[5075,80,1750,11]},{"budget":0.01,"thr":0.545952,"alerts":7077,"fp":98,"caught":6979,"recall":0.543832307332658,"precision":0.9861523244312562,"fam":[5101,87,1780,11]},{"budget":0.0106,"thr":0.545111,"alerts":7113,"fp":103,"caught":7010,"recall":0.5462479544923244,"precision":0.985519471390412,"fam":[5109,99,1791,11]},{"budget":0.0117,"thr":0.542353,"alerts":7210,"fp":114,"caught":7096,"recall":0.5529494272578509,"precision":0.9841886269070735,"fam":[5131,119,1835,11]},{"budget":0.0131,"thr":0.539213,"alerts":7307,"fp":128,"caught":7179,"recall":0.5594171277176031,"precision":0.9824825509785138,"fam":[5163,135,1869,12]},{"budget":0.0145,"thr":0.536727,"alerts":7405,"fp":141,"caught":7264,"recall":0.5660406763812047,"precision":0.9809588116137745,"fam":[5216,137,1899,12]},{"budget":0.0162,"thr":0.53317,"alerts":7540,"fp":158,"caught":7382,"recall":0.5752357204083223,"precision":0.9790450928381963,"fam":[5286,139,1945,12]},{"budget":0.018,"thr":0.526829,"alerts":7788,"fp":175,"caught":7613,"recall":0.5932361879529339,"precision":0.9775295326142783,"fam":[5442,141,2018,12]},{"budget":0.0201,"thr":0.519832,"alerts":7981,"fp":196,"caught":7785,"recall":0.6066391334839866,"precision":0.9754416739756923,"fam":[5574,143,2054,14]},{"budget":0.0223,"thr":0.511799,"alerts":8327,"fp":251,"caught":8076,"recall":0.6293150471440817,"precision":0.969857091389456,"fam":[5821,148,2090,17]},{"budget":0.0249,"thr":0.511799,"alerts":8327,"fp":251,"caught":8076,"recall":0.6293150471440817,"precision":0.969857091389456,"fam":[5821,148,2090,17]},{"budget":0.0277,"thr":0.510918,"alerts":8419,"fp":291,"caught":8128,"recall":0.6333671004441673,"precision":0.9654353248604347,"fam":[5869,149,2093,17]},{"budget":0.0308,"thr":0.510307,"alerts":8451,"fp":300,"caught":8151,"recall":0.6351593547884361,"precision":0.964501242456514,"fam":[5878,156,2100,17]},{"budget":0.0343,"thr":0.510046,"alerts":8518,"fp":353,"caught":8165,"recall":0.6362502922153822,"precision":0.9585583470298192,"fam":[5890,156,2102,17]},{"budget":0.0381,"thr":0.509701,"alerts":8545,"fp":374,"caught":8171,"recall":0.6367178368269306,"precision":0.9562317144528965,"fam":[5895,157,2102,17]},{"budget":0.0425,"thr":0.509341,"alerts":8606,"fp":423,"caught":8183,"recall":0.6376529260500273,"precision":0.950848245410179,"fam":[5905,158,2103,17]},{"budget":0.0473,"thr":0.50895,"alerts":8694,"fp":468,"caught":8226,"recall":0.6410036624327905,"precision":0.9461697722567288,"fam":[5924,180,2105,17]},{"budget":0.05,"thr":0.508206,"alerts":8781,"fp":518,"caught":8263,"recall":0.6438868542040053,"precision":0.9410089966974149,"fam":[5951,180,2115,17]},{"budget":0.0526,"thr":0.508206,"alerts":8781,"fp":518,"caught":8263,"recall":0.6438868542040053,"precision":0.9410089966974149,"fam":[5951,180,2115,17]},{"budget":0.0585,"thr":0.506287,"alerts":8911,"fp":569,"caught":8342,"recall":0.6500428582560586,"precision":0.9361463359892268,"fam":[6011,189,2125,17]},{"budget":0.0652,"thr":0.498241,"alerts":9317,"fp":634,"caught":8683,"recall":0.6766149770123899,"precision":0.9319523451754856,"fam":[6242,234,2188,19]},{"budget":0.0725,"thr":0.478226,"alerts":9911,"fp":705,"caught":9206,"recall":0.7173692823190213,"precision":0.9288669155483806,"fam":[6534,278,2372,22]},{"budget":0.0807,"thr":0.463772,"alerts":10246,"fp":786,"caught":9460,"recall":0.7371620042079015,"precision":0.9232871364434901,"fam":[6682,363,2387,28]},{"budget":0.0898,"thr":0.451944,"alerts":10644,"fp":873,"caught":9771,"recall":0.7613963999064911,"precision":0.9179819616685456,"fam":[6788,547,2403,33]},{"budget":0.1,"thr":0.444384,"alerts":10899,"fp":972,"caught":9927,"recall":0.7735525598067482,"precision":0.9108175061932288,"fam":[6843,642,2406,36]}],"hist":{"normal":[0,0,0,0,0,0,0,0,0,0,0,0,3271,2956,733,977,519,361,180,87,450,87,35,33,19,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"attack":[0,0,0,0,0,0,0,0,0,0,0,0,0,136,617,651,1009,596,597,611,960,810,512,2172,2514,1121,522,5,0,0,0,0,0,0,0,0,0,0,0,0]}},{"key":"logistic","name":"Logistic regression","note":"supervised, 41 features","roc_auc":0.7913,"pr_auc":0.8651,"curve":[[0.0001,1.0],[0.0097,0.8803],[0.02,0.9081],[0.0305,0.92],[0.0408,0.9258],[0.0516,0.935],[0.0626,0.9458],[0.0736,0.9535],[0.0845,0.9576],[0.0955,0.9623],[0.1064,0.9654],[0.1171,0.9659],[0.1282,0.9688],[0.1385,0.9668],[0.1495,0.9687],[0.1603,0.9694],[0.171,0.9695],[0.1818,0.9701],[0.1928,0.9717],[0.2038,0.9732],[0.2148,0.9745],[0.2257,0.9754],[0.2367,0.9762],[0.2476,0.9766],[0.2585,0.977],[0.2695,0.9779],[0.2805,0.9788],[0.2916,0.9796],[0.3025,0.9798],[0.3133,0.9798],[0.3242,0.98],[0.3352,0.9802],[0.3461,0.9806],[0.3568,0.9805],[0.3675,0.98],[0.3782,0.9798],[0.389,0.9798],[0.3995,0.9792],[0.4045,0.9652],[0.4109,0.9554],[0.416,0.9431],[0.4208,0.9307],[0.4271,0.9223],[0.4343,0.9159],[0.4444,0.916],[0.4545,0.9161],[0.465,0.9167],[0.4754,0.9174],[0.4854,0.9171],[0.4961,0.9182],[0.5069,0.9194],[0.5173,0.9199],[0.5274,0.9199],[0.5377,0.9201],[0.5479,0.9203],[0.5579,0.9199],[0.5678,0.9196],[0.5771,0.9183],[0.587,0.918],[0.5974,0.9184],[0.6077,0.9186],[0.6171,0.9176],[0.6268,0.917],[0.635,0.9143],[0.6438,0.9125],[0.6538,0.9124],[0.6624,0.9105],[0.6716,0.9093],[0.6812,0.9086],[0.6895,0.9063],[0.697,0.9031],[0.7032,0.8983],[0.711,0.8956],[0.7204,0.8945],[0.7291,0.8921],[0.7383,0.8898],[0.746,0.886],[0.7539,0.8838],[0.7617,0.8816],[0.7655,0.8748],[0.7683,0.867],[0.7705,0.8589],[0.7739,0.8522],[0.7757,0.8439],[0.7781,0.8365],[0.7826,0.8315],[0.7849,0.8243],[0.7859,0.816],[0.7865,0.8072],[0.7871,0.7989],[0.7876,0.7905],[0.7878,0.7821],[0.7887,0.7745],[0.7894,0.7668],[0.7898,0.7591],[0.7904,0.7517],[0.7912,0.7448],[0.7918,0.7376],[0.7924,0.7307],[0.793,0.7239],[0.7935,0.7171],[0.7938,0.7103],[0.7941,0.7037],[0.7945,0.6972],[0.7951,0.6911],[0.7969,0.686],[0.7997,0.682],[0.8024,0.6779],[0.8051,0.6739],[0.8082,0.6703],[0.8102,0.6659],[0.8121,0.6615],[0.8145,0.6575],[0.8166,0.6534],[0.8187,0.6493],[0.8205,0.6451],[0.8229,0.6415],[0.8257,0.6382],[0.8285,0.6349],[0.8312,0.6317],[0.8338,0.6284],[0.8359,0.6248],[0.8389,0.6219],[0.8416,0.6188],[0.8438,0.6154],[0.8459,0.6121],[0.8474,0.6083],[0.8491,0.6047],[0.8504,0.601],[0.8519,0.5973],[0.853,0.5936],[0.8544,0.59],[0.8559,0.5866],[0.8576,0.5833],[0.8584,0.5795],[0.8599,0.5763],[0.8611,0.5729],[0.8627,0.5697],[0.8648,0.567],[0.8671,0.5644],[0.8712,0.5631],[0.8802,0.5648],[0.8894,0.5668],[0.8996,0.5693],[0.9097,0.5716],[0.9184,0.5731],[0.9261,0.574],[0.9343,0.5752],[0.9427,0.5764],[0.9463,0.5748],[0.9505,0.5735],[0.9525,0.5708],[0.9526,0.5672],[0.9526,0.5635],[0.9529,0.56],[0.9587,0.5598],[0.968,0.5616],[0.9783,0.5639],[0.9892,0.5667],[1.0,0.5692]],"rows":[{"budget":0.001,"thr":1.0,"alerts":111,"fp":10,"caught":101,"recall":0.007870334294397256,"precision":0.9099099099099099,"fam":[46,0,55,0]},{"budget":0.0011,"thr":1.0,"alerts":112,"fp":11,"caught":101,"recall":0.007870334294397256,"precision":0.9017857142857143,"fam":[46,0,55,0]},{"budget":0.0012,"thr":1.0,"alerts":113,"fp":12,"caught":101,"recall":0.007870334294397256,"precision":0.8938053097345132,"fam":[46,0,55,0]},{"budget":0.0014,"thr":1.0,"alerts":125,"fp":14,"caught":111,"recall":0.008649575313644511,"precision":0.888,"fam":[55,0,56,0]},{"budget":0.0015,"thr":1.0,"alerts":130,"fp":15,"caught":115,"recall":0.008961271721343412,"precision":0.8846153846153846,"fam":[58,0,57,0]},{"budget":0.0017,"thr":1.0,"alerts":142,"fp":17,"caught":125,"recall":0.009740512740590665,"precision":0.8802816901408451,"fam":[68,0,57,0]},{"budget":0.0019,"thr":1.0,"alerts":161,"fp":19,"caught":142,"recall":0.011065222473310996,"precision":0.8819875776397516,"fam":[84,0,58,0]},{"budget":0.0021,"thr":1.0,"alerts":184,"fp":21,"caught":163,"recall":0.012701628613730226,"precision":0.8858695652173914,"fam":[102,0,61,0]},{"budget":0.0024,"thr":1.0,"alerts":219,"fp":24,"caught":195,"recall":0.015195199875321436,"precision":0.8904109589041096,"fam":[128,0,67,0]},{"budget":0.0026,"thr":1.0,"alerts":275,"fp":26,"caught":249,"recall":0.019403101379256604,"precision":0.9054545454545454,"fam":[181,0,68,0]},{"budget":0.0029,"thr":1.0,"alerts":314,"fp":29,"caught":285,"recall":0.022208369048546714,"precision":0.9076433121019108,"fam":[217,0,68,0]},{"budget":0.0032,"thr":1.0,"alerts":365,"fp":32,"caught":333,"recall":0.02594872594093353,"precision":0.9123287671232877,"fam":[265,0,68,0]},{"budget":0.0036,"thr":1.0,"alerts":433,"fp":35,"caught":398,"recall":0.031013792566040678,"precision":0.9191685912240185,"fam":[329,0,69,0]},{"budget":0.004,"thr":1.0,"alerts":479,"fp":39,"caught":440,"recall":0.03428660484687914,"precision":0.918580375782881,"fam":[371,0,69,0]},{"budget":0.0045,"thr":1.0,"alerts":631,"fp":44,"caught":587,"recall":0.045741447829813764,"precision":0.93026941362916,"fam":[514,0,73,0]},{"budget":0.005,"thr":0.999997,"alerts":1382,"fp":49,"caught":1333,"recall":0.10387282786565885,"precision":0.9645441389290883,"fam":[1193,0,140,0]},{"budget":0.0055,"thr":0.999964,"alerts":1710,"fp":54,"caught":1656,"recall":0.12904231278734513,"precision":0.968421052631579,"fam":[1412,0,244,0]},{"budget":0.0062,"thr":0.999936,"alerts":1828,"fp":61,"caught":1767,"recall":0.13769188810098965,"precision":0.9666301969365426,"fam":[1484,0,283,0]},{"budget":0.0069,"thr":0.999857,"alerts":2252,"fp":68,"caught":2184,"recall":0.1701862386036001,"precision":0.9698046181172292,"fam":[1881,0,303,0]},{"budget":0.0077,"thr":0.999603,"alerts":3165,"fp":75,"caught":3090,"recall":0.24078547494740124,"precision":0.976303317535545,"fam":[2743,0,347,0]},{"budget":0.0085,"thr":0.998804,"alerts":4085,"fp":83,"caught":4002,"recall":0.31185225590275073,"precision":0.9796817625458997,"fam":[3400,0,602,0]},{"budget":0.0095,"thr":0.998246,"alerts":4703,"fp":93,"caught":4610,"recall":0.3592301098729837,"precision":0.9802253880501808,"fam":[3868,0,742,0]},{"budget":0.01,"thr":0.997901,"alerts":4911,"fp":98,"caught":4813,"recall":0.37504870256370293,"precision":0.9800447973936062,"fam":[4017,0,796,0]},{"budget":0.0106,"thr":0.997536,"alerts":5031,"fp":103,"caught":4928,"recall":0.38400997428504635,"precision":0.9795269330153051,"fam":[4097,0,831,0]},{"budget":0.0117,"thr":0.996482,"alerts":5270,"fp":114,"caught":5156,"recall":0.40177666952388374,"precision":0.9783681214421253,"fam":[4246,0,909,1]},{"budget":0.0131,"thr":0.996361,"alerts":5296,"fp":128,"caught":5168,"recall":0.40271175874698045,"precision":0.9758308157099698,"fam":[4256,0,911,1]},{"budget":0.0145,"thr":0.996361,"alerts":5309,"fp":141,"caught":5168,"recall":0.40271175874698045,"precision":0.9734413260501036,"fam":[4256,0,911,1]},{"budget":0.0162,"thr":0.996284,"alerts":5333,"fp":158,"caught":5175,"recall":0.4032572274604535,"precision":0.9703731483217701,"fam":[4263,0,911,1]},{"budget":0.018,"thr":0.996246,"alerts":5353,"fp":175,"caught":5178,"recall":0.4034909997662277,"precision":0.967308051559873,"fam":[4266,0,911,1]},{"budget":0.0201,"thr":0.99595,"alerts":5406,"fp":196,"caught":5210,"recall":0.40598457102781893,"precision":0.9637439881613022,"fam":[4289,0,920,1]},{"budget":0.0223,"thr":0.995776,"alerts":5448,"fp":217,"caught":5231,"recall":0.40762097716823814,"precision":0.9601688693098385,"fam":[4302,0,928,1]},{"budget":0.0249,"thr":0.99551,"alerts":5510,"fp":242,"caught":5268,"recall":0.41050416893945296,"precision":0.9560798548094374,"fam":[4328,0,939,1]},{"budget":0.0277,"thr":0.995019,"alerts":5576,"fp":269,"caught":5307,"recall":0.41354320891451724,"precision":0.9517575322812052,"fam":[4354,0,952,1]},{"budget":0.0308,"thr":0.994639,"alerts":5631,"fp":300,"caught":5331,"recall":0.41541338736071065,"precision":0.946723494938732,"fam":[4367,0,963,1]},{"budget":0.0343,"thr":0.994419,"alerts":5685,"fp":334,"caught":5351,"recall":0.41697186939920516,"precision":0.9412489006156552,"fam":[4380,0,970,1]},{"budget":0.0381,"thr":0.99431,"alerts":5731,"fp":370,"caught":5361,"recall":0.4177511104184524,"precision":0.9354388413889374,"fam":[4385,0,975,1]},{"budget":0.0425,"thr":0.993961,"alerts":5820,"fp":413,"caught":5407,"recall":0.4213356191069898,"precision":0.9290378006872853,"fam":[4412,0,994,1]},{"budget":0.0473,"thr":0.993389,"alerts":5934,"fp":460,"caught":5474,"recall":0.4265565339359464,"precision":0.9224806201550387,"fam":[4441,0,1032,1]},{"budget":0.05,"thr":0.992993,"alerts":5997,"fp":486,"caught":5511,"recall":0.4294397257071612,"precision":0.9189594797398699,"fam":[4459,0,1051,1]},{"budget":0.0526,"thr":0.992382,"alerts":6082,"fp":511,"caught":5571,"recall":0.43411517182264475,"precision":0.9159815850049325,"fam":[4490,0,1080,1]},{"budget":0.0585,"thr":0.976454,"alerts":7039,"fp":569,"caught":6470,"recall":0.5041689394529728,"precision":0.9191646540701804,"fam":[5144,0,1323,3]},{"budget":0.0652,"thr":0.915797,"alerts":7882,"fp":634,"caught":7248,"recall":0.5647938907504091,"precision":0.9195635625475768,"fam":[5759,2,1481,6]},{"budget":0.0725,"thr":0.607796,"alerts":8581,"fp":705,"caught":7876,"recall":0.6137302267591366,"precision":0.9178417433865517,"fam":[6098,18,1746,14]},{"budget":0.0807,"thr":0.331549,"alerts":9005,"fp":784,"caught":8221,"recall":0.6406140419231668,"precision":0.9129372570794003,"fam":[6145,81,1977,18]},{"budget":0.0898,"thr":0.173993,"alerts":9593,"fp":873,"caught":8720,"recall":0.6794981687836048,"precision":0.9089961430209528,"fam":[6276,339,2076,29]},{"budget":0.1,"thr":0.101294,"alerts":9925,"fp":972,"caught":8953,"recall":0.6976544845320658,"precision":0.9020654911838791,"fam":[6356,446,2118,33]}],"hist":{"normal":[8142,296,239,62,48,29,23,16,20,25,9,7,10,7,14,11,8,11,9,6,2,6,0,6,2,8,4,3,4,5,2,2,4,4,6,18,18,19,35,571],"attack":[2963,194,622,95,89,76,80,120,98,78,64,77,44,43,39,26,33,25,29,35,33,20,32,33,25,29,36,52,48,48,41,34,45,41,68,96,124,200,482,6516]}},{"key":"lightgbm","name":"LightGBM","note":"supervised, tuned","roc_auc":0.9641,"pr_auc":0.9675,"curve":[[0.0005,1.0],[0.054,0.9986],[0.1235,0.9987],[0.1467,0.9974],[0.1728,0.9973],[0.1866,0.9958],[0.1997,0.995],[0.2713,0.9963],[0.2974,0.9958],[0.3198,0.9944],[0.3338,0.9928],[0.3434,0.9908],[0.3496,0.987],[0.3564,0.9847],[0.3641,0.9828],[0.3727,0.9807],[0.4009,0.9807],[0.4308,0.9801],[0.4465,0.9788],[0.4552,0.9768],[0.4654,0.9744],[0.4746,0.9724],[0.4826,0.9705],[0.494,0.9702],[0.5067,0.9697],[0.5138,0.9687],[0.5218,0.9683],[0.5353,0.9683],[0.5425,0.968],[0.5513,0.9668],[0.5594,0.9667],[0.572,0.9672],[0.5808,0.9672],[0.5886,0.9672],[0.5964,0.9673],[0.6057,0.9673],[0.6157,0.9675],[0.6311,0.9681],[0.6375,0.9679],[0.6441,0.9681],[0.6518,0.9683],[0.6598,0.9684],[0.6701,0.9687],[0.6791,0.9685],[0.6871,0.9685],[0.6979,0.9684],[0.7104,0.968],[0.72,0.9678],[0.7277,0.9677],[0.7339,0.9674],[0.7433,0.9673],[0.7517,0.9663],[0.7584,0.9657],[0.7665,0.9653],[0.7773,0.9647],[0.788,0.9637],[0.7992,0.9623],[0.8145,0.9406],[0.8236,0.9276],[0.8368,0.9274],[0.8491,0.9266],[0.8572,0.9207],[0.8657,0.9196],[0.8739,0.9185],[0.8814,0.918],[0.889,0.9166],[0.9003,0.9164],[0.9073,0.915],[0.9151,0.9134],[0.9222,0.9114],[0.9323,0.9099],[0.9382,0.9079],[0.9438,0.905],[0.9462,0.9021],[0.9491,0.8994],[0.9508,0.8959],[0.9548,0.8928],[0.9603,0.8898],[0.9652,0.8866],[0.9712,0.8835],[0.9753,0.8802],[0.9776,0.8768],[0.984,0.874],[0.985,0.87],[0.9866,0.8653],[0.9893,0.8606],[0.9895,0.8564],[0.9905,0.8511],[0.9923,0.8469],[0.9929,0.8424],[0.9931,0.8379],[0.9934,0.8336],[0.9935,0.8294],[0.9935,0.8251],[0.9938,0.8205],[0.994,0.8161],[0.994,0.8116],[0.9945,0.8068],[0.9954,0.8023],[0.9956,0.7975],[0.9956,0.7924],[0.9959,0.7872],[0.9959,0.7819],[0.9972,0.7766],[0.9973,0.7712],[0.9979,0.7667],[0.9987,0.7606],[0.9988,0.7543],[0.9988,0.7488],[0.9988,0.7412],[0.9988,0.7355],[0.9988,0.7312],[0.9999,0.7268],[0.9999,0.7178],[0.9999,0.713],[0.9999,0.7086],[0.9999,0.7036],[0.9999,0.6995],[0.9999,0.694],[0.9999,0.69],[0.9999,0.6859],[0.9999,0.682],[1.0,0.6762],[1.0,0.671],[1.0,0.6671],[1.0,0.6625],[1.0,0.6589],[1.0,0.6556],[1.0,0.6517],[1.0,0.6488],[1.0,0.6453],[1.0,0.6425],[1.0,0.6389],[1.0,0.636],[1.0,0.6324],[1.0,0.6295],[1.0,0.6262],[1.0,0.6234],[1.0,0.6205],[1.0,0.6174],[1.0,0.615],[1.0,0.6121],[1.0,0.6086],[1.0,0.6058],[1.0,0.6029],[1.0,0.6007],[1.0,0.5984],[1.0,0.5963],[1.0,0.5937],[1.0,0.5915],[1.0,0.5893],[1.0,0.5871],[1.0,0.5847],[1.0,0.5825],[1.0,0.5805],[1.0,0.5782],[1.0,0.576],[1.0,0.5739],[1.0,0.5716],[1.0,0.5692]],"rows":[{"budget":0.001,"thr":0.999999,"alerts":2405,"fp":10,"caught":2395,"recall":0.18662822410971713,"precision":0.9958419958419958,"fam":[1939,0,456,0]},{"budget":0.0011,"thr":0.999999,"alerts":2406,"fp":11,"caught":2395,"recall":0.18662822410971713,"precision":0.9954280964256027,"fam":[1939,0,456,0]},{"budget":0.0012,"thr":0.999999,"alerts":2463,"fp":12,"caught":2451,"recall":0.19099197381750174,"precision":0.9951278928136419,"fam":[1965,0,486,0]},{"budget":0.0014,"thr":0.999999,"alerts":3533,"fp":14,"caught":3519,"recall":0.2742149146731084,"precision":0.9960373620152845,"fam":[2917,0,602,0]},{"budget":0.0015,"thr":0.999999,"alerts":3578,"fp":15,"caught":3563,"recall":0.2776435751577963,"precision":0.9958077138065958,"fam":[2939,0,624,0]},{"budget":0.0017,"thr":0.999999,"alerts":3974,"fp":17,"caught":3957,"recall":0.3083456713161381,"precision":0.9957221942627076,"fam":[3310,0,647,0]},{"budget":0.0019,"thr":0.999999,"alerts":3990,"fp":19,"caught":3971,"recall":0.30943660874308426,"precision":0.9952380952380953,"fam":[3324,0,647,0]},{"budget":0.0021,"thr":0.999998,"alerts":4096,"fp":21,"caught":4075,"recall":0.3175407153432557,"precision":0.994873046875,"fam":[3394,0,681,0]},{"budget":0.0024,"thr":0.999998,"alerts":4129,"fp":24,"caught":4105,"recall":0.31987843840099744,"precision":0.994187454589489,"fam":[3417,0,688,0]},{"budget":0.0026,"thr":0.999998,"alerts":4231,"fp":26,"caught":4205,"recall":0.32767084859346995,"precision":0.993854880642874,"fam":[3514,0,691,0]},{"budget":0.0029,"thr":0.999998,"alerts":4309,"fp":29,"caught":4280,"recall":0.33351515623782435,"precision":0.9932699002088652,"fam":[3579,0,701,0]},{"budget":0.0032,"thr":0.999998,"alerts":4321,"fp":32,"caught":4289,"recall":0.3342164731551469,"precision":0.9925943068734089,"fam":[3587,0,702,0]},{"budget":0.0036,"thr":0.999998,"alerts":4346,"fp":35,"caught":4311,"recall":0.3359308033974908,"precision":0.9919466175793833,"fam":[3607,0,704,0]},{"budget":0.004,"thr":0.999997,"alerts":4414,"fp":39,"caught":4375,"recall":0.34091794592067326,"precision":0.9911644766651563,"fam":[3660,0,715,0]},{"budget":0.0045,"thr":0.999997,"alerts":4462,"fp":44,"caught":4418,"recall":0.34426868230343644,"precision":0.9901389511429852,"fam":[3692,0,726,0]},{"budget":0.005,"thr":0.999997,"alerts":4485,"fp":49,"caught":4436,"recall":0.3456713161380815,"precision":0.9890746934225195,"fam":[3701,0,735,0]},{"budget":0.0055,"thr":0.999997,"alerts":4516,"fp":54,"caught":4462,"recall":0.34769734278812436,"precision":0.9880425155004429,"fam":[3724,0,738,0]},{"budget":0.0062,"thr":0.999996,"alerts":4550,"fp":61,"caught":4489,"recall":0.34980129354009193,"precision":0.9865934065934066,"fam":[3750,0,739,0]},{"budget":0.0069,"thr":0.999995,"alerts":4626,"fp":68,"caught":4558,"recall":0.35517805657289797,"precision":0.9853004755728492,"fam":[3803,0,755,0]},{"budget":0.0077,"thr":0.999994,"alerts":4698,"fp":75,"caught":4623,"recall":0.36024312319800517,"precision":0.9840357598978289,"fam":[3851,0,772,0]},{"budget":0.0085,"thr":0.999993,"alerts":4771,"fp":83,"caught":4688,"recall":0.3653081898231123,"precision":0.9826032278348354,"fam":[3897,0,791,0]},{"budget":0.0095,"thr":0.999991,"alerts":4840,"fp":93,"caught":4747,"recall":0.3699057118366711,"precision":0.9807851239669422,"fam":[3942,0,805,0]},{"budget":0.01,"thr":0.99999,"alerts":5030,"fp":98,"caught":4932,"recall":0.38432167069274525,"precision":0.9805168986083499,"fam":[4122,0,810,0]},{"budget":0.0106,"thr":0.999988,"alerts":5283,"fp":103,"caught":5180,"recall":0.40364684797007716,"precision":0.9805035017982207,"fam":[4352,0,828,0]},{"budget":0.0117,"thr":0.999986,"alerts":5713,"fp":114,"caught":5599,"recall":0.43629704667653707,"precision":0.9800455102398039,"fam":[4756,0,843,0]},{"budget":0.0131,"thr":0.999983,"alerts":5890,"fp":128,"caught":5762,"recall":0.44899867529026727,"precision":0.9782682512733446,"fam":[4899,0,863,0]},{"budget":0.0145,"thr":0.99998,"alerts":6004,"fp":141,"caught":5863,"recall":0.45686900958466453,"precision":0.9765156562291806,"fam":[4976,0,887,0]},{"budget":0.0162,"thr":0.999975,"alerts":6135,"fp":158,"caught":5977,"recall":0.4657523572040832,"precision":0.9742461287693561,"fam":[5077,0,900,0]},{"budget":0.018,"thr":0.999967,"alerts":6282,"fp":175,"caught":6107,"recall":0.47588249045429754,"precision":0.9721426297357529,"fam":[5193,0,914,0]},{"budget":0.0201,"thr":0.999927,"alerts":6547,"fp":196,"caught":6351,"recall":0.4948959713239305,"precision":0.9700626241026424,"fam":[5327,0,1024,0]},{"budget":0.0223,"thr":0.999665,"alerts":6880,"fp":217,"caught":6663,"recall":0.5192082911244448,"precision":0.9684593023255814,"fam":[5437,0,1226,0]},{"budget":0.0249,"thr":0.996733,"alerts":7236,"fp":242,"caught":6994,"recall":0.5450011688615288,"precision":0.9665561083471531,"fam":[5500,1,1493,0]},{"budget":0.0277,"thr":0.638315,"alerts":8408,"fp":269,"caught":8139,"recall":0.6342242655653394,"precision":0.9680066603235015,"fam":[6187,152,1789,11]},{"budget":0.0308,"thr":0.081198,"alerts":9383,"fp":300,"caught":9083,"recall":0.7077846177822801,"precision":0.9680272833848449,"fam":[6641,340,2075,27]},{"budget":0.0343,"thr":0.017723,"alerts":9931,"fp":335,"caught":9596,"recall":0.7477596820696641,"precision":0.9662672439834861,"fam":[6843,484,2229,40]},{"budget":0.0381,"thr":0.00864,"alerts":10390,"fp":371,"caught":10019,"recall":0.780721577183823,"precision":0.9642925890279115,"fam":[6941,726,2308,44]},{"budget":0.0425,"thr":0.005924,"alerts":10795,"fp":413,"caught":10382,"recall":0.8090080261824982,"precision":0.9617415470125058,"fam":[7029,963,2346,44]},{"budget":0.0473,"thr":0.00573,"alerts":11084,"fp":648,"caught":10436,"recall":0.8132159276864334,"precision":0.9415373511367737,"fam":[7033,1010,2349,44]},{"budget":0.05,"thr":0.00573,"alerts":11084,"fp":648,"caught":10436,"recall":0.8132159276864334,"precision":0.9415373511367737,"fam":[7033,1010,2349,44]},{"budget":0.0526,"thr":0.00573,"alerts":11084,"fp":648,"caught":10436,"recall":0.8132159276864334,"precision":0.9415373511367737,"fam":[7033,1010,2349,44]},{"budget":0.0585,"thr":0.00573,"alerts":11084,"fp":648,"caught":10436,"recall":0.8132159276864334,"precision":0.9415373511367737,"fam":[7033,1010,2349,44]},{"budget":0.0652,"thr":0.00573,"alerts":11084,"fp":648,"caught":10436,"recall":0.8132159276864334,"precision":0.9415373511367737,"fam":[7033,1010,2349,44]},{"budget":0.0725,"thr":0.004819,"alerts":11217,"fp":711,"caught":10506,"recall":0.8186706148211642,"precision":0.9366140679326023,"fam":[7052,1049,2359,46]},{"budget":0.0807,"thr":0.004587,"alerts":11313,"fp":787,"caught":10526,"recall":0.8202290968596587,"precision":0.9304340139662335,"fam":[7058,1060,2362,46]},{"budget":0.0898,"thr":0.002161,"alerts":11837,"fp":930,"caught":10907,"recall":0.849918179692979,"precision":0.9214327954718257,"fam":[7189,1277,2394,47]},{"budget":0.1,"thr":0.001324,"alerts":12083,"fp":972,"caught":11111,"recall":0.865814696485623,"precision":0.919556401555905,"fam":[7291,1365,2405,50]}],"hist":{"normal":[9390,11,9,9,4,2,1,0,2,3,2,2,0,1,0,0,1,0,1,0,2,0,0,1,1,1,0,1,0,0,2,0,1,4,0,2,2,2,5,249],"attack":[3379,182,152,161,121,37,35,40,47,36,80,49,37,30,29,23,36,27,31,34,29,28,19,26,22,17,19,18,80,38,64,45,70,46,55,71,63,84,135,7338]}}],"facts":{"rows":22544,"normal":9711,"attacks":12833,"attack_share":0.5692423704755145,"train_rows":125973,"families":{"DoS":7460,"R2L":2885,"Probe":2421,"U2R":67},"types":[["normal","normal",9711],["neptune","DoS",4657],["guess_passwd","R2L",1231],["mscan","Probe",996],["warezmaster","R2L",944],["apache2","DoS",737],["satan","Probe",735],["processtable","DoS",685],["smurf","DoS",665],["back","DoS",359],["snmpguess","R2L",331],["saint","Probe",319],["mailbomb","DoS",293],["snmpgetattack","R2L",178]],"services":[["http",7853,0.15],["private",4774,0.822],["telnet",1626,0.973],["pop_3",1019,0.992],["smtp",934,0.338],["domain_u",894,0.002],["ftp_data",851,0.624],["other",838,0.922],["ecr_i",752,0.936],["ftp",692,0.931]],"protocols":[["icmp",1043,0.911],["tcp",18880,0.585],["udp",2621,0.322]],"feature_stats":{"duration":{"log":true,"normal":[0.0,0.0],"attack":[0.0,920.4],"max":57715.0},"src_bytes":{"log":true,"normal":[236.0,1215.0],"attack":[0.0,55744.0],"max":62825648.0},"dst_bytes":{"log":true,"normal":[740.0,14173.5],"attack":[0.0,599.0],"max":1345927.0},"count":{"log":true,"normal":[6.0,216.0],"attack":[37.0,444.0],"max":511.0},"srv_count":{"log":true,"normal":[9.0,227.0],"attack":[4.0,96.0],"max":511.0},"serror_rate":{"log":false,"normal":[0.0,0.0],"attack":[0.0,1.0],"max":1.0},"dst_host_srv_count":{"log":true,"normal":[255.0,255.0],"attack":[19.0,255.0],"max":255.0},"same_srv_rate":{"log":false,"normal":[1.0,1.0],"attack":[1.0,1.0],"max":1.0}},"feature_dists":{"duration":{"lo":0.0,"hi":4.761,"normal":[9293,175,33,32,13,11,34,32,14,8,16,8,3,1,4,3,1,7,6,3,6,3,0,5],"attack":[9725,412,70,773,52,35,8,10,13,16,7,8,726,3,346,16,141,1,1,469,0,0,0,1]},"src_bytes":{"lo":0.0,"hi":7.798,"normal":[304,1,28,54,199,1301,585,6374,190,358,114,69,58,18,35,11,6,2,0,2,2,0,0,0],"attack":[7795,0,62,328,1062,322,1082,41,152,585,323,23,12,27,732,59,225,0,1,0,0,0,0,2]},"dst_bytes":{"lo":0.0,"hi":6.129,"normal":[744,27,9,1,4,23,892,290,568,1160,944,949,1167,957,764,590,352,178,65,9,6,5,1,6],"attack":[8622,335,7,1,217,2,883,774,644,349,531,23,15,33,17,351,8,11,4,1,3,1,1,0]},"count":{"lo":0.0,"hi":2.709,"normal":[1,0,2082,0,885,693,965,674,596,748,697,520,386,239,118,53,82,103,158,151,110,39,45,366],"attack":[0,0,3737,0,892,602,582,41,70,120,54,52,98,170,166,164,185,403,1199,689,1133,1548,124,804]},"srv_count":{"lo":0.0,"hi":2.709,"normal":[1,0,1357,0,897,644,973,671,582,790,811,692,578,407,200,93,35,37,68,177,237,55,44,362],"attack":[0,0,4588,0,1014,756,949,615,623,871,960,1061,120,145,97,153,165,119,98,47,59,67,82,244]},"serror_rate":{"lo":0.0,"hi":1.0,"normal":[9624,19,9,3,11,0,9,11,0,0,0,0,10,0,0,0,0,0,0,0,0,0,0,15],"attack":[9946,270,96,148,59,12,21,17,8,8,7,8,16,8,12,3,11,10,23,25,25,10,1,2089]},"dst_host_srv_count":{"lo":0.0,"hi":2.408,"normal":[1,0,0,87,58,0,87,26,24,84,55,46,94,73,76,82,79,104,138,125,164,264,333,7711],"attack":[0,0,0,1508,337,0,602,286,284,799,506,806,1324,409,166,224,223,542,298,547,290,328,376,2978]},"same_srv_rate":{"lo":0.0,"hi":1.0,"normal":[34,35,24,18,6,4,9,3,3,5,2,2,65,1,0,0,21,0,4,2,4,3,9,9457],"attack":[2775,1628,588,344,128,33,123,226,7,9,2,4,391,5,8,1,42,0,29,2,0,2,2,6484]}},"scatter":[[2.4,2.98,0],[2.46,3.25,0],[1.75,1.73,0],[2.37,3.35,0],[2.38,3.19,0],[2.33,4.09,0],[2.48,3.61,0],[1.75,1.74,0],[2.47,2.83,0],[2.5,3.13,0],[2.49,3.88,0],[2.31,4.27,0],[2.35,2.71,0],[1.75,1.72,0],[2.36,3.97,0],[0.3,0.3,0],[3.16,2.52,0],[2.38,4.15,0],[2.96,2.57,0],[2.32,2.79,0],[2.33,3.5,0],[2.35,3.2,0],[2.53,2.52,0],[1.67,1.67,0],[2.51,2.89,0],[2.35,2.44,0],[2.37,3.33,0],[2.87,0.0,0],[2.32,2.88,0],[2.3,3.19,0],[2.32,2.55,0],[2.32,3.3,0],[2.03,2.17,0],[2.36,2.27,0],[2.2,4.07,0],[2.38,2.62,0],[2.36,3.37,0],[3.25,2.52,0],[2.37,1.91,0],[2.47,3.15,0],[2.32,3.53,0],[2.55,3.79,0],[2.41,3.66,0],[2.44,2.57,0],[2.35,3.64,0],[2.52,3.34,0],[2.61,3.85,0],[1.63,1.87,0],[2.39,2.89,0],[2.31,3.13,0],[2.45,2.24,0],[2.38,2.95,0],[1.74,1.75,0],[2.51,4.07,0],[1.74,1.71,0],[1.63,1.63,0],[2.52,2.88,0],[3.21,2.52,0],[2.5,3.12,0],[2.03,2.17,0],[2.58,2.1,0],[1.62,2.12,0],[2.29,0.0,0],[2.37,2.61,0],[2.47,3.41,0],[2.55,2.92,0],[2.46,3.45,0],[2.5,3.78,0],[2.51,2.76,0],[2.51,2.44,0],[1.66,2.06,0],[2.46,3.36,0],[2.25,4.0,0],[2.34,3.09,0],[2.36,3.85,0],[1.49,0.0,0],[1.72,1.75,0],[2.49,2.69,0],[2.31,3.23,0],[1.57,0.0,0],[2.5,4.53,0],[2.45,3.98,0],[1.72,1.7,0],[2.63,3.08,0],[2.52,3.28,0],[2.26,3.72,0],[2.37,4.3,0],[2.18,4.13,0],[2.48,2.95,0],[1.66,1.66,0],[2.46,3.22,0],[1.66,1.66,0],[2.54,3.47,0],[2.03,2.17,0],[2.93,2.53,0],[2.54,3.42,0],[2.42,3.11,0],[1.65,2.05,0],[1.7,1.67,0],[2.32,3.19,0],[3.02,2.52,0],[2.51,3.17,0],[2.47,3.47,0],[2.3,3.05,0],[2.54,2.62,0],[2.32,3.42,0],[2.37,2.72,0],[2.37,3.75,0],[2.95,2.53,0],[2.53,2.58,0],[2.46,2.26,0],[2.4,2.66,0],[2.35,2.49,0],[2.36,3.02,0],[1.49,0.0,0],[2.49,2.22,0],[1.67,1.67,0],[3.18,2.52,0],[1.75,1.72,0],[2.03,2.16,0],[2.35,3.0,0],[2.45,2.57,0],[2.5,3.49,0],[1.72,3.65,0],[2.39,2.84,0],[2.49,3.84,0],[1.66,1.66,0],[2.47,2.82,0],[2.41,3.31,0],[2.47,2.52,0],[2.54,2.73,0],[2.38,3.03,0],[2.35,3.15,0],[2.49,3.22,0],[2.46,3.75,0],[2.34,2.89,0],[1.65,1.76,0],[0.3,0.0,0],[1.65,2.12,0],[2.4,4.16,0],[2.45,2.45,0],[0.0,0.7,0],[2.34,3.07,0],[2.37,4.04,0],[1.65,1.85,0],[2.46,3.16,0],[1.72,1.72,0],[2.47,3.8,0],[2.38,2.69,0],[2.51,2.83,0],[2.39,3.07,0],[2.45,2.9,0],[3.84,0.0,0],[2.55,3.51,0],[2.03,2.16,0],[2.49,2.57,0],[2.51,3.42,0],[2.49,2.81,0],[2.82,5.54,0],[2.33,4.8,0],[1.73,1.72,0],[2.34,2.87,0],[2.34,3.19,0],[2.24,4.16,0],[2.54,2.57,0],[2.32,2.24,0],[2.48,3.2,0],[1.63,1.63,0],[2.41,3.18,0],[4.59,3.07,0],[2.3,4.41,0],[2.52,3.11,0],[2.47,2.69,0],[2.36,4.04,0],[2.27,3.85,0],[2.32,2.73,0],[2.47,3.31,0],[2.48,3.62,0],[2.44,4.14,0],[3.23,2.52,0],[2.33,3.68,0],[2.62,3.88,0],[2.21,2.78,0],[1.64,1.64,0],[2.52,3.49,0],[2.51,2.66,0],[1.65,1.86,0],[0.3,0.3,0],[0.0,1.93,0],[2.32,2.89,0],[2.51,2.57,0],[2.38,3.2,0],[2.43,3.46,0],[0.0,1.93,0],[2.37,3.91,0],[2.32,2.52,0],[1.66,2.12,0],[2.34,2.9,0],[1.95,3.5,0],[2.5,2.94,0],[2.55,2.56,0],[2.34,2.62,0],[2.53,2.69,0],[2.5,2.45,0],[2.28,0.0,0],[2.45,3.32,0],[2.37,3.6,0],[1.26,1.26,0],[3.02,2.59,0],[2.53,2.6,0],[0.3,0.0,0],[1.67,1.64,0],[2.37,3.87,0],[2.31,2.81,0],[1.72,1.71,0],[1.65,1.85,0],[2.25,3.62,0],[2.51,3.02,0],[3.02,2.52,0],[2.36,2.62,0],[2.26,3.29,0],[2.25,4.01,0],[2.48,3.14,0],[1.67,1.64,0],[2.31,3.28,0],[2.45,3.31,0],[2.49,3.19,0],[2.03,2.03,0],[2.53,3.79,0],[2.51,3.48,0],[2.37,2.61,0],[2.34,3.01,0],[1.64,2.03,0],[2.03,2.03,0],[3.85,0.0,0],[2.41,4.2,0],[2.49,2.64,0],[1.72,1.75,0],[2.34,2.7,0],[2.34,2.43,0],[2.45,2.6,0],[2.28,2.47,0],[2.33,2.48,0],[2.46,2.83,0],[2.32,2.44,0],[3.23,2.45,0],[3.15,2.53,0],[2.43,3.42,0],[2.5,2.78,0],[2.36,3.51,0],[2.49,3.14,0],[2.48,4.06,0],[2.42,3.46,0],[2.42,2.93,0],[1.72,1.74,0],[2.39,2.95,0],[1.64,2.12,0],[2.36,2.48,0],[2.36,2.51,0],[2.17,3.63,0],[2.94,0.0,0],[0.3,0.0,0],[2.48,4.22,0],[2.49,4.12,0],[2.33,3.35,0],[2.34,2.75,0],[3.8,2.53,0],[2.49,3.33,0],[2.53,3.24,0],[2.4,2.95,0],[2.35,3.12,0],[2.34,2.85,0],[3.28,0.0,0],[2.38,3.17,0],[2.28,3.76,0],[1.66,2.05,0],[1.67,2.13,0],[2.35,2.91,0],[2.33,3.01,0],[2.25,4.19,0],[2.39,2.42,0],[2.55,3.13,0],[2.27,3.62,0],[2.28,3.1,0],[2.37,2.51,0],[1.75,1.72,0],[2.35,2.46,0],[2.51,3.0,0],[2.36,2.45,0],[2.45,4.49,0],[2.03,0.0,0],[2.53,3.13,0],[2.45,4.03,0],[1.65,1.85,0],[1.04,0.0,0],[1.66,2.11,0],[2.36,3.6,0],[2.16,2.64,0],[2.32,3.42,0],[2.33,3.26,0],[2.33,3.09,0],[1.75,1.76,0],[2.39,3.78,0],[2.48,3.12,0],[0.0,1.92,0],[2.33,4.21,0],[2.51,3.28,0],[2.45,2.81,0],[4.3,2.99,0],[2.43,4.06,0],[2.43,2.96,0],[2.34,2.85,0],[2.43,3.51,0],[1.63,2.12,0],[2.03,2.17,0],[2.37,2.42,0],[2.48,2.84,0],[2.03,2.03,0],[2.47,3.87,0],[1.65,2.12,0],[2.37,3.19,0],[2.47,2.52,0],[2.54,3.07,0],[2.48,3.78,0],[2.47,2.47,0],[2.33,2.41,0],[2.34,3.77,0],[2.42,4.18,0],[1.46,0.0,0],[2.29,2.88,0],[2.41,0.0,0],[2.54,3.97,0],[3.21,2.52,0],[2.28,0.0,0],[2.49,3.51,0],[2.16,2.45,0],[1.67,2.07,0],[2.38,3.21,0],[2.49,4.74,0],[2.3,3.52,0],[2.31,3.55,0],[2.32,2.8,0],[2.56,2.88,0],[2.52,2.9,0],[2.38,3.33,0],[2.31,3.93,0],[2.46,2.54,0],[2.51,2.31,0],[3.07,2.52,0],[2.47,3.28,0],[2.46,3.04,0],[3.17,0.0,0],[0.0,1.92,0],[0.3,0.0,0],[2.49,3.51,0],[2.34,2.81,0],[2.49,3.24,0],[2.34,3.86,0],[2.49,3.03,0],[2.47,3.1,0],[2.35,3.3,0],[2.31,2.91,0],[2.3,2.75,0],[1.64,1.64,0],[0.3,0.0,0],[2.3,3.3,0],[2.31,3.45,0],[2.46,2.46,0],[1.74,1.76,0],[2.36,4.45,0],[2.33,3.28,0],[2.31,2.83,0],[2.33,3.78,0],[2.37,3.0,0],[2.47,2.63,0],[2.3,2.52,0],[2.46,3.61,0],[2.52,2.83,0],[2.37,4.37,0],[3.2,2.53,0],[2.3,3.07,0],[2.38,3.9,0],[1.67,1.67,0],[1.66,1.89,0],[2.41,3.11,0],[2.38,3.86,0],[2.54,3.08,0],[2.42,3.98,0],[2.28,2.67,0],[2.45,3.66,0],[0.3,0.0,0],[2.35,3.19,0],[2.55,3.38,0],[2.41,2.87,0],[3.68,0.0,0],[2.46,3.37,0],[2.41,2.49,0],[2.53,2.85,0],[2.03,0.0,0],[1.66,2.06,0],[2.51,2.89,0],[2.33,3.4,0],[1.73,1.72,0],[2.43,2.69,0],[2.25,3.55,0],[2.39,0.0,0],[1.63,1.63,0],[2.27,4.61,0],[2.3,3.41,0],[2.32,3.26,0],[1.73,1.72,0],[2.47,3.54,0],[2.46,3.4,0],[2.84,0.0,0],[2.37,2.63,0],[2.53,3.78,0],[2.22,3.58,0],[2.31,2.47,0],[2.4,3.94,0],[3.21,2.59,0],[2.54,2.1,0],[2.43,2.75,0],[2.3,3.86,0],[2.39,3.47,0],[2.52,2.57,0],[2.33,2.85,0],[2.45,3.08,0],[2.45,4.19,0],[2.51,3.0,0],[0.3,0.0,0],[3.16,2.52,0],[2.53,3.91,0],[2.45,2.88,0],[2.84,0.0,0],[2.4,2.88,0],[2.37,2.54,0],[2.22,3.98,0],[2.33,2.51,0],[2.4,3.94,0],[2.51,2.6,0],[2.35,4.24,0],[2.03,2.17,0],[2.36,2.28,0],[2.22,3.95,0],[3.84,0.0,0],[2.36,2.3,0],[2.44,3.47,0],[2.36,3.4,0],[2.03,2.17,0],[3.2,2.52,0],[2.39,3.3,0],[2.39,2.43,0],[2.4,4.52,0],[2.34,3.18,0],[1.73,1.74,0],[2.45,3.95,0],[2.25,4.44,0],[2.55,2.6,0],[2.33,4.1,0],[2.35,2.42,0],[2.45,3.06,0],[2.76,2.52,0],[2.34,3.22,0],[2.33,3.1,0],[2.42,3.83,0],[1.62,1.76,0],[2.32,3.94,0],[2.28,4.42,0],[2.3,3.31,0],[2.52,2.45,0],[2.29,3.48,0],[1.74,1.75,0],[2.49,3.02,0],[2.32,3.03,0],[2.23,3.39,0],[2.37,2.89,0],[2.49,3.33,0],[2.41,3.11,0],[2.51,3.44,0],[2.32,3.38,0],[2.3,2.47,0],[2.53,4.16,0],[2.89,2.52,0],[2.39,3.43,0],[3.85,0.0,0],[2.26,2.52,0],[2.29,2.88,0],[2.46,3.98,0],[2.51,2.5,0],[2.35,3.57,0],[3.18,2.53,0],[2.49,3.57,0],[2.47,3.13,0],[2.52,3.39,0],[1.65,1.65,0],[1.73,1.75,0],[2.47,3.06,0],[2.37,3.23,0],[2.36,3.17,0],[2.32,2.75,0],[2.23,3.29,0],[2.37,3.36,0],[2.52,2.96,0],[2.03,2.17,0],[2.46,3.99,0],[2.39,5.03,0],[1.65,1.65,0],[1.57,0.0,0],[2.26,4.22,0],[2.31,2.47,0],[0.3,0.3,0],[2.39,2.82,0],[2.51,3.68,0],[2.38,2.89,0],[2.4,4.42,0],[2.53,2.42,0],[2.52,2.69,0],[2.56,3.07,0],[2.29,0.0,0],[2.34,2.67,0],[2.36,3.19,0],[2.48,2.68,0],[2.99,2.53,0],[2.4,2.49,0],[2.46,2.79,0],[2.47,4.13,0],[2.49,3.18,0],[2.32,2.9,0],[2.35,3.11,0],[2.48,3.2,0],[3.46,2.58,0],[2.47,2.82,0],[2.32,3.42,0],[2.48,3.35,0],[2.5,3.68,0],[2.37,2.78,0],[2.5,2.42,0],[2.5,3.19,0],[2.44,2.49,0],[4.59,0.0,0],[3.02,2.59,0],[3.06,2.52,0],[2.36,2.65,0],[3.26,2.53,0],[1.66,1.66,0],[2.35,3.91,0],[2.51,2.98,0],[1.65,1.88,0],[2.38,2.6,0],[2.48,2.39,0],[2.49,3.51,0],[2.54,4.57,0],[2.52,3.11,0],[2.54,2.54,0],[2.46,3.34,0],[2.34,2.7,0],[1.73,1.74,0],[2.35,3.33,0],[2.63,3.93,0],[2.48,3.6,0],[1.65,1.65,0],[2.45,3.78,0],[2.31,2.49,0],[0.3,0.0,0],[2.51,2.53,0],[2.31,2.94,0],[1.66,2.06,0],[2.52,3.97,0],[2.35,3.18,0],[2.56,4.17,0],[2.23,3.83,0],[2.36,3.86,0],[1.65,2.17,0],[2.39,3.46,0],[2.51,3.27,0],[2.4,3.47,0],[2.42,2.77,0],[2.53,2.72,0],[2.35,2.88,0],[2.35,3.73,0],[2.48,3.63,0],[2.42,4.07,0],[2.31,2.87,0],[2.41,2.59,0],[2.5,2.87,0],[2.53,3.74,0],[2.35,3.07,0],[2.34,3.02,0],[2.51,2.58,0],[2.45,3.22,0],[1.65,2.06,0],[2.47,2.4,0],[2.48,2.89,0],[2.38,3.2,0],[0.3,0.0,0],[2.16,2.7,0],[2.6,3.58,0],[3.14,2.52,0],[0.3,0.0,0],[2.51,3.17,0],[2.49,3.63,0],[2.87,5.55,0],[2.39,3.7,0],[1.48,0.0,0],[2.42,2.94,0],[2.37,3.14,0],[2.36,2.78,0],[1.75,1.72,0],[1.64,1.64,0],[2.52,3.44,0],[2.55,4.73,0],[2.53,3.9,0],[2.3,4.23,0],[2.47,2.79,0],[2.4,4.65,0],[0.0,0.0,0],[2.33,4.18,0],[2.43,4.49,0],[1.91,0.0,0],[4.12,0.0,0],[2.38,3.67,0],[2.49,4.63,0],[0.0,1.94,0],[2.29,2.97,0],[2.42,2.6,0],[1.52,1.52,0],[1.65,2.12,0],[1.63,1.63,0],[2.32,3.39,0],[2.81,2.45,0],[1.74,1.75,0],[2.47,3.09,0],[1.57,0.0,0],[2.32,4.06,0],[3.2,2.57,0],[2.35,2.87,0],[2.4,3.2,0],[0.95,2.16,0],[2.31,2.47,0],[2.55,2.83,0],[2.38,3.62,0],[2.51,2.51,0],[3.02,2.53,0],[1.57,0.0,0],[3.23,2.56,0],[2.49,3.43,0],[2.53,3.24,0],[2.49,4.0,0],[1.74,1.74,0],[1.48,1.48,0],[1.74,1.75,0],[1.65,2.06,0],[2.5,3.2,0],[2.44,3.11,0],[1.69,1.69,0],[2.81,0.0,0],[1.66,1.66,0],[2.03,2.17,0],[2.33,3.25,0],[1.75,1.75,0],[3.0,2.52,0],[2.39,3.39,0],[2.54,3.99,0],[2.59,2.24,0],[2.46,2.58,0],[1.63,2.04,0],[1.53,1.97,0],[2.51,3.01,0],[2.36,2.97,0],[2.49,3.0,0],[2.46,3.35,0],[2.39,4.0,0],[2.33,2.41,0],[2.47,3.81,0],[2.39,4.05,0],[1.65,1.65,0],[1.63,1.63,0],[2.55,3.38,0],[1.66,2.13,0],[2.46,3.25,0],[2.45,3.6,0],[2.39,4.31,0],[2.48,3.8,0],[2.45,3.65,0],[1.76,1.75,0],[2.33,2.65,0],[1.66,1.91,0],[2.51,3.3,0],[2.79,0.0,0],[1.52,0.0,0],[2.93,3.81,0],[2.49,2.38,0],[2.49,2.55,0],[2.32,4.53,0],[2.47,2.63,0],[2.46,3.1,0],[2.49,2.89,0],[1.57,0.0,0],[2.37,3.88,0],[3.94,0.0,0],[1.46,0.0,0],[2.51,3.19,0],[2.54,4.05,0],[1.66,2.11,0],[2.37,3.71,0],[2.38,2.52,0],[2.35,3.12,0],[2.87,0.0,0],[2.27,4.06,0],[2.5,3.13,0],[2.25,3.46,0],[2.53,4.44,0],[2.44,2.54,0],[1.66,2.06,0],[2.51,3.37,0],[1.46,0.0,0],[2.49,2.39,0],[2.39,3.63,0],[2.48,3.19,0],[2.47,3.32,0],[2.5,2.97,0],[0.0,0.0,0],[2.38,4.24,0],[2.51,3.24,0],[2.5,2.82,0],[2.51,2.44,0],[2.34,3.08,0],[2.41,3.06,0],[2.56,2.83,0],[2.39,2.49,0],[1.66,1.66,0],[2.32,3.78,0],[2.35,4.02,0],[1.73,1.71,0],[2.54,2.6,0],[2.55,2.85,0],[2.39,2.54,0],[2.44,3.7,0],[2.34,3.0,0],[2.49,3.04,0],[2.36,3.89,0],[2.34,2.77,0],[2.55,3.43,0],[2.03,2.17,0],[2.29,2.49,0],[2.38,2.78,0],[2.38,3.79,0],[2.49,3.51,0],[2.48,2.63,0],[2.46,2.46,0],[1.66,1.94,0],[2.42,4.02,0],[2.35,4.2,0],[2.44,3.91,0],[1.72,1.72,0],[2.32,3.57,0],[1.63,2.1,0],[2.3,3.01,0],[1.68,1.65,0],[2.33,3.19,0],[2.03,2.16,0],[2.29,4.43,0],[2.29,2.49,0],[2.71,3.96,0],[2.5,3.15,0],[2.34,2.39,0],[2.37,4.11,0],[2.53,3.08,0],[2.46,2.67,0],[3.21,2.51,0],[2.32,2.88,0],[2.17,3.69,0],[1.64,1.64,0],[2.34,3.17,0],[1.66,2.14,0],[2.4,3.42,0],[2.31,3.46,0],[2.41,3.07,0],[3.08,2.53,0],[2.19,4.54,0],[2.32,3.94,0],[0.95,2.14,0],[2.48,2.52,0],[2.84,2.53,0],[2.33,2.52,0],[2.16,3.79,0],[2.37,3.54,0],[2.49,3.08,0],[2.39,2.46,0],[2.45,3.3,0],[2.47,2.84,0],[2.32,4.08,0],[2.43,3.01,0],[1.66,2.01,0],[2.32,3.03,0],[2.44,3.34,0],[2.4,3.49,0],[1.04,1.59,0],[2.34,4.09,0],[2.48,2.53,0],[1.73,1.72,0],[2.51,3.65,0],[2.48,3.1,0],[1.0,2.77,0],[2.33,4.38,0],[2.28,2.47,0],[2.29,2.49,0],[2.33,3.06,0],[3.14,0.0,0],[2.31,3.39,0],[1.74,1.75,0],[2.88,2.52,0],[2.41,4.17,0],[0.0,0.0,0],[2.4,3.75,0],[2.23,4.21,0],[2.49,3.08,0],[2.31,2.91,0],[4.44,4.31,0],[1.78,0.0,0],[2.48,3.52,0],[2.34,3.45,0],[2.5,3.64,0],[2.5,2.88,0],[2.6,3.84,0],[2.38,3.4,0],[2.51,2.57,0],[1.65,2.05,0],[2.49,2.87,0],[2.26,3.73,0],[1.04,1.6,0],[2.36,3.14,0],[2.23,4.24,0],[2.16,4.56,0],[2.33,3.8,0],[1.66,1.91,0],[0.9,2.15,0],[2.41,3.32,0],[1.66,1.86,0],[2.46,3.05,0],[1.18,1.62,0],[2.37,4.15,0],[2.45,4.39,0],[2.51,3.15,0],[2.36,2.39,0],[1.67,2.05,0],[2.51,3.05,0],[1.72,3.2,0],[3.33,2.52,0],[1.73,1.71,0],[2.33,2.45,0],[2.54,2.54,0],[2.39,3.68,0],[2.5,3.45,0],[4.97,0.0,0],[2.5,2.53,0],[2.37,3.35,0],[2.49,3.52,0],[2.36,3.14,0],[2.57,3.91,0],[3.91,0.0,0],[2.32,3.88,0],[1.72,1.74,0],[2.35,2.63,0],[2.38,3.69,0],[0.0,0.0,0],[2.4,2.28,0],[2.29,0.0,0],[2.48,3.03,0],[2.36,3.16,0],[2.46,3.17,0],[2.43,3.97,0],[2.21,3.63,0],[2.29,3.29,0],[2.5,2.58,0],[2.81,0.0,0],[2.49,3.56,0],[2.38,3.03,0],[1.75,1.76,0],[2.51,3.33,0],[2.35,2.68,0],[2.51,2.94,0],[1.67,2.13,0],[1.72,1.72,0],[2.34,2.49,0],[2.4,3.12,0],[2.84,0.0,0],[2.49,3.32,0],[2.35,3.36,0],[2.29,4.12,0],[2.51,3.8,0],[1.67,2.13,0],[2.54,2.75,0],[2.39,3.74,0],[2.63,3.84,0],[2.0,3.17,0],[2.34,3.5,0],[0.3,0.3,0],[2.38,3.63,0],[2.36,3.35,0],[2.2,2.78,1],[0.0,0.0,1],[0.0,0.0,1],[2.22,2.78,1],[1.67,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[2.09,2.24,1],[0.0,0.0,1],[3.01,0.0,1],[0.0,1.57,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,1.65,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[3.01,0.0,1],[4.74,3.92,1],[0.3,0.3,1],[0.0,0.0,1],[1.43,1.97,1],[0.0,0.0,1],[0.0,0.0,1],[1.52,1.97,1],[0.0,0.0,1],[0.0,0.0,1],[5.45,0.0,1],[3.0,0.0,1],[1.52,1.97,1],[0.0,0.0,1],[0.0,1.69,1],[3.0,0.0,1],[3.57,4.41,1],[0.0,0.0,1],[1.11,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[2.21,2.78,1],[1.49,1.97,1],[0.0,1.2,1],[2.1,2.28,1],[1.49,1.97,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[1.52,1.97,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[4.83,0.0,1],[0.0,0.0,1],[3.01,0.0,1],[1.28,0.0,1],[3.0,0.0,1],[4.75,0.3,1],[2.71,0.0,1],[1.43,1.97,1],[0.0,0.0,1],[1.46,1.97,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[1.65,2.29,1],[0.0,0.0,1],[2.09,2.24,1],[3.41,2.47,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[4.75,0.0,1],[0.0,1.65,1],[0.0,0.0,1],[1.32,0.0,1],[1.4,2.05,1],[0.0,0.0,1],[3.0,0.0,1],[2.1,2.24,1],[0.0,0.0,1],[0.0,1.65,1],[0.0,0.0,1],[1.43,2.2,1],[0.0,0.0,1],[3.01,0.0,1],[0.0,0.0,1],[2.21,2.78,1],[0.3,0.3,1],[0.0,1.65,1],[0.0,0.0,1],[0.0,0.0,1],[4.86,0.0,1],[0.0,0.0,1],[2.21,2.78,1],[0.0,0.0,1],[3.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[1.65,2.29,1],[1.51,1.97,1],[4.74,3.92,1],[1.49,2.34,1],[2.08,2.24,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.3,0.3,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[4.74,3.92,1],[0.0,0.0,1],[4.76,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[4.79,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[1.63,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[3.59,0.0,1],[0.0,1.65,1],[0.0,0.0,1],[2.71,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[3.0,0.0,1],[1.51,1.97,1],[0.0,1.65,1],[0.3,0.3,1],[0.0,0.0,1],[3.41,2.47,1],[0.0,0.0,1],[2.22,2.78,1],[0.0,0.6,1],[3.0,0.0,1],[1.11,0.0,1],[0.0,1.2,1],[0.0,0.0,1],[2.1,2.24,1],[0.0,0.0,1],[3.0,0.0,1],[1.46,1.97,1],[0.0,0.0,1],[4.87,0.3,1],[0.3,0.0,1],[0.0,1.65,1],[0.0,1.65,1],[1.7,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[2.2,2.78,1],[0.0,0.0,1],[2.09,2.24,1],[2.03,2.17,1],[0.0,0.0,1],[0.0,0.0,1],[1.11,0.0,1],[5.45,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[5.45,0.0,1],[1.32,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,1.65,1],[0.0,0.0,1],[4.79,0.3,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[4.74,3.92,1],[0.0,0.0,1],[3.01,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[2.21,2.78,1],[5.45,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,1.65,1],[0.0,1.65,1],[0.0,0.0,1],[0.0,1.65,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[1.73,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[4.74,3.86,1],[3.01,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[5.45,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[1.52,1.97,1],[0.0,0.0,1],[0.0,0.0,1],[1.7,0.0,1],[0.0,1.65,1],[0.0,0.0,1],[2.09,2.24,1],[0.0,0.0,1],[3.01,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[1.49,1.97,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[2.03,2.16,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,1.65,1],[0.0,0.0,1],[1.43,1.97,1],[0.0,0.0,1],[0.0,0.0,1],[4.88,0.0,1],[0.0,1.65,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[1.28,0.0,1],[0.0,0.0,1],[1.46,1.97,1],[3.0,0.0,1],[0.0,1.57,1],[0.0,0.0,1],[1.11,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[1.52,1.97,1],[1.43,2.2,1],[0.0,0.0,1],[2.03,2.03,1],[0.0,0.0,1],[0.0,0.0,1],[4.7,3.47,1],[1.49,1.97,1],[0.0,0.0,1],[0.0,0.0,1],[2.09,2.24,1],[4.86,0.0,1],[0.0,0.0,1],[0.3,0.3,1],[0.0,0.0,1],[3.1,4.05,1],[1.46,1.97,1],[0.0,0.0,1],[0.0,1.65,1],[0.0,0.0,1],[0.95,0.0,1],[0.0,0.0,1],[1.11,0.0,1],[0.0,0.0,1],[4.74,3.92,1],[1.52,1.97,1],[1.46,1.97,1],[0.0,0.0,1],[0.0,0.0,1],[0.3,0.3,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,1.57,1],[0.0,0.0,1],[0.0,0.0,1],[1.11,0.0,1],[0.0,0.0,1],[2.03,2.03,1],[4.79,0.0,1],[0.0,0.0,1],[2.1,2.24,1],[1.45,1.97,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[3.01,0.0,1],[2.21,2.78,1],[2.18,2.77,1],[0.0,0.0,1],[5.01,0.0,1],[4.74,3.92,1],[2.21,2.78,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.3,0.3,1],[0.0,0.0,1],[0.0,0.0,1],[3.0,0.0,1],[0.0,1.65,1],[0.0,0.0,1],[4.74,0.3,1],[3.41,2.47,1],[0.0,0.0,1],[0.0,0.0,1],[2.09,2.24,1],[0.0,0.0,1],[0.0,0.0,1],[3.41,2.47,1],[0.0,0.0,1],[0.0,0.0,1],[1.52,1.97,1],[0.3,0.0,1],[0.0,1.2,1],[0.0,0.0,1],[3.41,2.47,1],[5.45,0.0,1],[1.51,1.97,1],[0.0,0.0,1],[4.79,0.0,1],[0.0,0.0,1],[3.01,0.0,1],[0.0,1.65,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[1.32,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[1.52,1.97,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[2.08,2.24,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[1.41,2.2,1],[0.0,0.0,1],[0.0,1.65,1],[2.2,2.78,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,1.65,1],[0.0,1.65,1],[2.2,2.78,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[3.01,0.0,1],[0.0,0.0,1],[3.41,2.47,1],[0.0,0.0,1],[4.74,3.92,1],[3.41,2.47,1],[3.17,0.0,1],[2.2,2.78,1],[1.71,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[2.1,2.24,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[3.0,0.0,1],[4.87,0.0,1],[0.0,0.0,1],[0.0,1.65,1],[0.0,0.0,1],[4.74,3.86,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,1.2,1],[1.49,1.97,1],[0.0,0.0,1],[3.01,0.0,1],[0.0,0.0,1],[1.52,1.97,1],[0.0,0.0,1],[0.0,0.0,1],[2.03,2.17,1],[1.62,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[1.46,1.97,1],[4.78,0.0,1],[0.0,1.65,1],[4.74,3.92,1],[1.52,1.97,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[3.0,0.0,1],[0.0,0.0,1],[3.0,0.0,1],[0.0,0.0,1],[1.52,1.97,1],[0.3,0.3,1],[0.0,0.0,1],[0.0,0.0,1],[7.5,5.32,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[2.21,2.78,1],[2.21,2.78,1],[3.01,0.0,1],[0.0,0.0,1],[2.03,2.17,1],[0.0,1.65,1],[5.45,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[2.2,2.77,1],[2.11,2.24,1],[0.0,0.0,1],[0.0,1.65,1],[1.66,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[1.67,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[1.43,1.97,1],[4.86,0.0,1],[1.11,0.0,1],[0.0,0.0,1],[4.74,3.92,1],[2.21,2.78,1],[0.0,0.0,1],[0.0,0.0,1],[2.1,2.24,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[1.38,1.38,1],[3.19,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[4.85,0.0,1],[0.0,1.2,1],[0.0,0.0,1],[0.0,1.57,1],[0.0,0.0,1],[2.19,2.77,1],[0.0,1.65,1],[1.46,1.97,1],[0.0,0.0,1],[0.0,1.2,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[1.52,1.97,1],[1.34,2.02,1],[3.0,0.0,1],[0.0,1.65,1],[5.45,0.0,1],[3.01,0.0,1],[0.0,0.0,1],[2.38,2.79,1],[2.2,2.78,1],[0.3,0.3,1],[1.43,1.97,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[3.41,2.47,1],[0.0,0.0,1],[0.0,0.0,1],[2.1,2.24,1],[0.3,0.3,1],[0.0,0.0,1],[0.0,0.6,1],[0.0,0.0,1],[0.0,0.0,1],[2.03,2.03,1],[0.0,0.0,1],[0.0,1.65,1],[0.0,1.65,1],[0.0,0.0,1],[4.76,0.3,1],[0.0,0.0,1],[0.0,0.0,1],[1.64,0.0,1],[0.0,1.65,1],[4.74,3.92,1],[0.0,0.0,1],[4.56,3.86,1],[0.0,0.0,1],[0.0,0.0,1],[1.51,1.97,1],[0.0,0.0,1],[0.0,0.0,1],[4.74,3.92,1],[0.0,0.0,1],[0.0,1.65,1],[1.46,1.97,1],[5.45,0.0,1],[1.11,0.0,1],[1.66,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[5.45,0.0,1],[3.4,0.3,1],[1.43,2.2,1],[0.0,0.0,1],[0.0,0.0,1],[4.75,0.0,1],[0.0,0.0,1],[2.1,2.25,1],[0.0,0.0,1],[0.0,1.65,1],[2.21,2.78,1],[3.0,0.0,1],[0.0,0.0,1],[0.3,0.0,1],[1.67,0.0,1],[0.0,0.0,1],[5.45,0.0,1],[1.4,2.85,1],[0.0,0.0,1],[1.28,0.0,1],[0.0,1.57,1],[0.0,0.0,1],[5.45,0.0,1],[2.22,2.78,1],[3.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[2.21,2.78,1],[4.79,0.0,1],[0.0,0.0,1],[3.01,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[1.51,1.97,1],[0.0,0.0,1],[2.71,0.0,1],[0.0,0.0,1],[3.41,2.47,1],[1.49,1.97,1],[0.0,0.0,1],[0.0,0.0,1],[1.7,0.0,1],[3.41,2.47,1],[0.0,0.0,1],[4.75,0.0,1],[1.11,0.0,1],[0.0,0.0,1],[0.3,0.3,1],[0.0,0.0,1],[0.0,1.65,1],[5.45,0.0,1],[1.4,3.08,1],[0.0,0.0,1],[1.71,0.0,1],[1.49,1.97,1],[3.84,0.0,1],[0.0,0.0,1],[1.46,1.97,1],[2.2,2.78,1],[0.3,1.2,1],[0.0,1.65,1],[3.01,0.0,1],[0.0,0.0,1],[0.0,1.2,1],[1.65,0.0,1],[3.51,4.56,1],[4.75,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[4.74,3.92,1],[2.22,2.78,1],[4.75,0.0,1],[0.3,0.3,1],[0.0,1.2,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,1.65,1],[1.96,3.48,1],[0.0,0.0,1],[0.0,1.65,1],[2.11,2.25,1],[0.0,0.0,1],[0.0,0.0,1],[2.1,2.24,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[3.01,0.0,1],[0.0,0.0,1],[2.4,0.0,1],[0.0,0.0,1],[1.43,2.2,1],[0.0,0.0,1],[0.0,0.0,1],[1.52,1.97,1],[0.0,1.65,1],[3.41,2.47,1],[3.01,0.0,1],[1.11,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[1.72,0.0,1],[0.0,0.0,1],[0.0,1.65,1],[2.21,2.78,1],[1.49,1.97,1],[2.17,2.03,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,1.2,1],[0.0,0.0,1],[1.49,1.97,1],[0.3,0.3,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,1.65,1],[0.0,0.0,1],[0.0,0.0,1],[3.01,0.0,1],[0.0,0.0,1],[2.2,2.77,1],[1.49,2.34,1],[0.3,0.3,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[5.45,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[5.45,0.0,1],[0.0,0.0,1],[1.28,0.0,1],[3.0,0.0,1],[2.21,2.78,1],[4.74,3.92,1],[3.41,2.47,1],[5.45,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[2.09,2.24,1],[4.74,3.92,1],[2.09,2.24,1],[0.3,0.3,1],[2.22,2.78,1],[0.0,0.0,1],[0.0,0.0,1],[4.87,0.0,1],[0.0,0.0,1],[3.41,2.47,1],[0.0,1.65,1],[0.0,1.65,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[1.49,1.97,1],[1.67,0.0,1],[2.21,2.78,1],[2.2,2.78,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[4.73,0.0,1],[0.0,0.0,1],[2.09,2.28,1],[4.74,3.92,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,1.65,1],[0.0,0.0,1],[1.64,1.64,1],[4.74,3.92,1],[0.0,1.2,1],[4.58,3.86,1],[0.0,0.0,1],[3.01,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,1.65,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[3.41,2.47,1],[0.3,0.3,1],[0.0,0.0,1],[0.0,0.0,1],[4.74,3.92,1],[1.11,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[1.11,0.0,1],[0.0,0.0,1],[0.0,1.57,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[3.41,2.47,1],[0.0,1.2,1],[4.74,3.92,1],[0.0,1.2,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[3.01,0.0,1],[0.0,1.65,1],[0.0,0.0,1],[0.0,1.65,1],[0.0,0.0,1],[0.0,0.0,1],[1.11,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[1.46,1.97,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,1.65,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[2.1,2.24,1],[4.79,0.0,1],[2.2,2.78,1],[2.72,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[1.49,1.97,1],[1.52,1.97,1],[2.08,3.38,1],[4.86,0.0,1],[0.0,1.65,1],[0.0,0.0,1],[0.0,0.0,1],[1.52,1.97,1],[4.77,0.3,1],[1.51,1.97,1],[0.0,0.0,1],[1.52,1.97,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[3.41,2.47,1],[0.0,1.65,1],[1.71,2.3,1],[4.74,3.92,1],[3.41,2.47,1],[1.43,1.97,1],[0.0,1.57,1],[0.0,1.65,1],[0.0,0.0,1],[0.0,0.0,1],[2.12,2.25,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[1.49,1.97,1],[0.0,1.65,1],[2.03,2.16,1],[0.0,0.0,1],[1.34,2.02,1],[1.2,1.98,1],[3.01,0.0,1],[0.0,0.0,1],[1.61,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[4.79,0.0,1],[0.0,1.65,1],[1.32,0.0,1],[3.01,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,1.65,1],[0.0,0.0,1],[5.45,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,1.65,1],[0.0,0.0,1],[4.78,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[3.41,2.47,1],[2.09,2.24,1],[0.0,0.0,1],[0.0,0.0,1],[4.74,3.92,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[1.49,2.34,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[1.43,2.2,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[4.3,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[2.09,2.24,1],[0.0,0.0,1],[4.75,0.3,1],[3.0,0.0,1],[0.0,0.0,1],[1.68,0.0,1],[4.77,0.0,1],[1.68,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[4.74,3.92,1],[0.0,0.0,1],[2.72,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[4.74,3.92,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[3.01,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,0.0,1],[2.21,2.78,1],[0.0,0.0,1],[0.0,0.0,1],[0.0,1.65,1],[0.0,0.0,1]],"sample":[{"i":14,"p":"tcp","s":"telnet","d":37.0,"sb":773,"db":364200,"c":1,"f":"normal","sc":[0.4976,0.0044,0.0]},{"i":37,"p":"tcp","s":"ftp","d":8.0,"sb":220,"db":688,"c":1,"f":"U2R","sc":[0.4009,0.1447,0.0139]},{"i":67,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":109,"f":"DoS","sc":[0.6001,0.9982,1.0]},{"i":94,"p":"tcp","s":"pop_3","d":3.0,"sb":28,"db":93,"c":1,"f":"R2L","sc":[0.3445,0.0007,0.0]},{"i":106,"p":"tcp","s":"telnet","d":31.0,"sb":197,"db":1608,"c":1,"f":"U2R","sc":[0.4368,0.01,0.0141]},{"i":123,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":132,"f":"DoS","sc":[0.6011,0.9989,1.0]},{"i":179,"p":"tcp","s":"smtp","d":1.0,"sb":4030,"db":332,"c":1,"f":"normal","sc":[0.3974,0.0044,0.0]},{"i":238,"p":"tcp","s":"http","d":902.0,"sb":57964,"db":0,"c":42,"f":"DoS","sc":[0.5003,0.9596,0.9872]},{"i":296,"p":"tcp","s":"sunrpc","d":0.0,"sb":0,"db":0,"c":3,"f":"Probe","sc":[0.5914,0.4879,0.5119]},{"i":457,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":1,"f":"Probe","sc":[0.6218,1.0,1.0]},{"i":469,"p":"udp","s":"private","d":0.0,"sb":53,"db":53,"c":286,"f":"normal","sc":[0.4889,0.9451,0.0057]},{"i":586,"p":"tcp","s":"telnet","d":0.0,"sb":121,"db":174,"c":1,"f":"R2L","sc":[0.3956,0.0039,0.0101]},{"i":642,"p":"tcp","s":"pop_3","d":4.0,"sb":28,"db":93,"c":1,"f":"R2L","sc":[0.356,0.0013,0.0004]},{"i":802,"p":"tcp","s":"http","d":0.0,"sb":235,"db":3702,"c":2,"f":"normal","sc":[0.3314,0.0067,0.0]},{"i":881,"p":"tcp","s":"imap4","d":0.0,"sb":0,"db":44,"c":2,"f":"Probe","sc":[0.5918,0.9913,0.6083]},{"i":904,"p":"tcp","s":"smtp","d":2.0,"sb":4485,"db":641,"c":1,"f":"R2L","sc":[0.4392,0.0127,0.0012]},{"i":925,"p":"tcp","s":"telnet","d":58.0,"sb":2615,"db":4233,"c":1,"f":"U2R","sc":[0.4555,0.4715,0.3815]},{"i":967,"p":"tcp","s":"telnet","d":1964.0,"sb":3760,"db":29364,"c":1,"f":"U2R","sc":[0.5891,0.7778,0.0722]},{"i":972,"p":"udp","s":"private","d":0.0,"sb":1,"db":1,"c":115,"f":"Probe","sc":[0.5407,0.9983,0.9999]},{"i":1130,"p":"icmp","s":"ecr_i","d":0.0,"sb":1032,"db":0,"c":106,"f":"DoS","sc":[0.5281,0.9852,1.0]},{"i":1198,"p":"tcp","s":"ftp_data","d":0.0,"sb":0,"db":0,"c":244,"f":"DoS","sc":[0.6154,0.9301,1.0]},{"i":1259,"p":"tcp","s":"pop_3","d":4.0,"sb":28,"db":93,"c":1,"f":"R2L","sc":[0.3497,0.0007,0.0]},{"i":1414,"p":"tcp","s":"telnet","d":0.0,"sb":0,"db":0,"c":1,"f":"Probe","sc":[0.6104,0.3881,0.9994]},{"i":1486,"p":"icmp","s":"ecr_i","d":0.0,"sb":508,"db":0,"c":35,"f":"DoS","sc":[0.4482,0.7337,0.0323]},{"i":1563,"p":"tcp","s":"whois","d":0.0,"sb":0,"db":0,"c":196,"f":"DoS","sc":[0.5872,0.9987,1.0]},{"i":1613,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":1,"f":"Probe","sc":[0.6197,1.0,1.0]},{"i":1664,"p":"tcp","s":"http","d":0.0,"sb":0,"db":0,"c":130,"f":"DoS","sc":[0.6124,0.9999,1.0]},{"i":1742,"p":"tcp","s":"pop_3","d":3.0,"sb":28,"db":93,"c":1,"f":"R2L","sc":[0.3511,0.0008,0.0]},{"i":1897,"p":"tcp","s":"http","d":0.0,"sb":205,"db":536,"c":13,"f":"normal","sc":[0.3257,0.0027,0.0]},{"i":1967,"p":"tcp","s":"http","d":0.0,"sb":215,"db":1719,"c":10,"f":"normal","sc":[0.3193,0.0099,0.0]},{"i":1985,"p":"tcp","s":"other","d":0.0,"sb":0,"db":0,"c":505,"f":"Probe","sc":[0.6577,0.9992,1.0]},{"i":2036,"p":"tcp","s":"telnet","d":84.0,"sb":277,"db":1089,"c":1,"f":"U2R","sc":[0.5024,0.7648,0.8447]},{"i":2102,"p":"tcp","s":"http","d":0.0,"sb":190,"db":622,"c":20,"f":"normal","sc":[0.3234,0.011,0.0]},{"i":2153,"p":"tcp","s":"ftp","d":5.0,"sb":95,"db":332,"c":1,"f":"U2R","sc":[0.3846,0.0834,0.5037]},{"i":2200,"p":"tcp","s":"imap4","d":0.0,"sb":0,"db":44,"c":2,"f":"Probe","sc":[0.5709,0.9606,0.4658]},{"i":2231,"p":"icmp","s":"ecr_i","d":0.0,"sb":1032,"db":0,"c":396,"f":"DoS","sc":[0.5114,0.9917,1.0]},{"i":2259,"p":"tcp","s":"http","d":0.0,"sb":54540,"db":8314,"c":3,"f":"DoS","sc":[0.3992,0.0469,1.0]},{"i":2268,"p":"udp","s":"private","d":0.0,"sb":105,"db":146,"c":1,"f":"normal","sc":[0.429,0.1308,0.0]},{"i":2288,"p":"icmp","s":"ecr_i","d":0.0,"sb":508,"db":0,"c":511,"f":"DoS","sc":[0.5423,0.9991,0.4746]},{"i":2295,"p":"udp","s":"domain_u","d":0.0,"sb":46,"db":142,"c":140,"f":"normal","sc":[0.4,0.0002,0.0]},{"i":2322,"p":"tcp","s":"http","d":0.0,"sb":300,"db":1131,"c":6,"f":"normal","sc":[0.3181,0.0032,0.0]},{"i":2339,"p":"tcp","s":"ldap","d":0.0,"sb":0,"db":0,"c":104,"f":"DoS","sc":[0.5729,0.9849,1.0]},{"i":2421,"p":"tcp","s":"telnet","d":293.0,"sb":2773,"db":41955,"c":1,"f":"U2R","sc":[0.5607,0.0048,0.7064]},{"i":2424,"p":"tcp","s":"telnet","d":30.0,"sb":137,"db":1403,"c":1,"f":"U2R","sc":[0.4033,0.0039,0.0541]},{"i":2469,"p":"tcp","s":"http","d":0.0,"sb":191,"db":3486,"c":7,"f":"normal","sc":[0.3281,0.0021,0.0]},{"i":2579,"p":"tcp","s":"http","d":0.0,"sb":249,"db":5381,"c":12,"f":"normal","sc":[0.3208,0.0101,0.0]},{"i":2607,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":283,"f":"DoS","sc":[0.6158,0.9999,1.0]},{"i":2618,"p":"tcp","s":"pop_3","d":4.0,"sb":30,"db":93,"c":1,"f":"R2L","sc":[0.3511,0.0008,0.0]},{"i":2639,"p":"tcp","s":"other","d":0.0,"sb":0,"db":0,"c":493,"f":"Probe","sc":[0.6563,0.9987,1.0]},{"i":2663,"p":"tcp","s":"http","d":0.0,"sb":353,"db":5638,"c":11,"f":"normal","sc":[0.3225,0.01,0.0]},{"i":2713,"p":"tcp","s":"ftp_data","d":0.0,"sb":3346,"db":0,"c":1,"f":"U2R","sc":[0.4144,0.0239,0.0]},{"i":2745,"p":"tcp","s":"telnet","d":242.0,"sb":504,"db":27200,"c":1,"f":"U2R","sc":[0.5423,0.0031,0.0699]},{"i":2772,"p":"tcp","s":"http","d":0.0,"sb":202,"db":1248,"c":21,"f":"normal","sc":[0.3229,0.0111,0.0]},{"i":2827,"p":"udp","s":"private","d":0.0,"sb":1,"db":1,"c":29,"f":"Probe","sc":[0.5647,0.9897,1.0]},{"i":2862,"p":"tcp","s":"other","d":0.0,"sb":0,"db":0,"c":511,"f":"Probe","sc":[0.6577,0.9992,1.0]},{"i":2918,"p":"tcp","s":"http","d":0.0,"sb":166,"db":1188,"c":2,"f":"normal","sc":[0.3244,0.0027,0.0]},{"i":2938,"p":"udp","s":"private","d":0.0,"sb":56,"db":52,"c":325,"f":"normal","sc":[0.4997,0.9745,0.0057]},{"i":3065,"p":"tcp","s":"http","d":0.0,"sb":305,"db":8586,"c":2,"f":"normal","sc":[0.3215,0.0047,0.0]},{"i":3189,"p":"tcp","s":"ftp_data","d":0.0,"sb":0,"db":3249,"c":1,"f":"U2R","sc":[0.4348,0.3042,0.4949]},{"i":3217,"p":"tcp","s":"ftp_data","d":0.0,"sb":0,"db":5928,"c":2,"f":"U2R","sc":[0.435,0.3053,0.7531]},{"i":3312,"p":"tcp","s":"gopher","d":0.0,"sb":0,"db":0,"c":203,"f":"DoS","sc":[0.5866,0.9995,1.0]},{"i":3395,"p":"udp","s":"private","d":0.0,"sb":43,"db":43,"c":2,"f":"R2L","sc":[0.4212,0.0652,0.0001]},{"i":3458,"p":"udp","s":"private","d":0.0,"sb":45,"db":0,"c":4,"f":"R2L","sc":[0.4224,0.0665,0.004]},{"i":3621,"p":"tcp","s":"telnet","d":184.0,"sb":2923,"db":5285,"c":1,"f":"U2R","sc":[0.5498,0.946,0.9871]},{"i":3808,"p":"tcp","s":"pop_3","d":0.0,"sb":0,"db":0,"c":1,"f":"Probe","sc":[0.5943,0.6877,0.9934]},{"i":3812,"p":"tcp","s":"ftp_data","d":0.0,"sb":12,"db":0,"c":2,"f":"R2L","sc":[0.4381,0.0163,0.002]},{"i":3848,"p":"tcp","s":"http","d":0.0,"sb":306,"db":18630,"c":3,"f":"normal","sc":[0.3328,0.0065,0.0]},{"i":3931,"p":"tcp","s":"telnet","d":0.0,"sb":129,"db":174,"c":1,"f":"R2L","sc":[0.4028,0.0012,0.0003]},{"i":3953,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":204,"f":"DoS","sc":[0.6079,0.9997,1.0]},{"i":3961,"p":"tcp","s":"telnet","d":253.0,"sb":1734,"db":3196,"c":1,"f":"U2R","sc":[0.4647,0.2984,0.8429]},{"i":4019,"p":"tcp","s":"ftp_data","d":0.0,"sb":45,"db":0,"c":1,"f":"U2R","sc":[0.4082,0.0227,0.0008]},{"i":4050,"p":"tcp","s":"telnet","d":63.0,"sb":170,"db":47614,"c":1,"f":"normal","sc":[0.4319,0.0077,0.0016]},{"i":4167,"p":"tcp","s":"telnet","d":40.0,"sb":258,"db":2625,"c":1,"f":"U2R","sc":[0.4677,0.0466,0.3299]},{"i":4241,"p":"tcp","s":"http","d":0.0,"sb":207,"db":1215,"c":7,"f":"normal","sc":[0.3218,0.0123,0.0]},{"i":4254,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":275,"f":"DoS","sc":[0.6404,1.0,1.0]},{"i":4258,"p":"tcp","s":"sunrpc","d":0.0,"sb":0,"db":0,"c":1,"f":"Probe","sc":[0.5657,0.4298,0.0305]},{"i":4269,"p":"tcp","s":"http","d":0.0,"sb":273,"db":361,"c":16,"f":"normal","sc":[0.3245,0.0113,0.0]},{"i":4292,"p":"tcp","s":"pop_3","d":2.0,"sb":0,"db":36,"c":3,"f":"Probe","sc":[0.6081,0.7046,0.2014]},{"i":4293,"p":"tcp","s":"ftp_data","d":0.0,"sb":0,"db":3249,"c":1,"f":"U2R","sc":[0.4037,0.0178,0.0009]},{"i":4296,"p":"tcp","s":"http","d":0.0,"sb":303,"db":1380,"c":4,"f":"normal","sc":[0.3435,0.0142,0.0]},{"i":4352,"p":"tcp","s":"telnet","d":135.0,"sb":353,"db":5769,"c":1,"f":"U2R","sc":[0.576,0.3207,0.1734]},{"i":4448,"p":"tcp","s":"ftp_data","d":10.0,"sb":256000,"db":0,"c":1,"f":"U2R","sc":[0.4231,0.0225,0.0017]},{"i":4500,"p":"tcp","s":"telnet","d":75.0,"sb":277,"db":1087,"c":1,"f":"U2R","sc":[0.5189,0.5266,0.0464]},{"i":4507,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":1,"f":"Probe","sc":[0.5919,1.0,1.0]},{"i":4540,"p":"tcp","s":"http","d":0.0,"sb":0,"db":0,"c":76,"f":"DoS","sc":[0.5828,0.9734,0.0636]},{"i":4561,"p":"tcp","s":"ftp","d":282.0,"sb":160,"db":597,"c":1,"f":"R2L","sc":[0.4254,0.0,0.0002]},{"i":4605,"p":"tcp","s":"http","d":0.0,"sb":297,"db":5929,"c":5,"f":"normal","sc":[0.3236,0.0029,0.0]},{"i":4611,"p":"udp","s":"private","d":0.0,"sb":1,"db":1,"c":62,"f":"normal","sc":[0.531,0.9963,0.9995]},{"i":4642,"p":"tcp","s":"http","d":0.0,"sb":268,"db":15970,"c":1,"f":"normal","sc":[0.3336,0.0032,0.0]},{"i":4773,"p":"tcp","s":"http","d":0.0,"sb":277,"db":9925,"c":2,"f":"normal","sc":[0.329,0.0027,0.0]},{"i":4852,"p":"tcp","s":"ftp","d":283.0,"sb":156,"db":595,"c":1,"f":"R2L","sc":[0.4467,0.0,0.0029]},{"i":4978,"p":"tcp","s":"ftp","d":22.0,"sb":218,"db":757,"c":1,"f":"normal","sc":[0.4386,0.0,0.0001]},{"i":5004,"p":"tcp","s":"ftp","d":283.0,"sb":160,"db":595,"c":1,"f":"R2L","sc":[0.4323,0.0,0.0008]},{"i":5057,"p":"tcp","s":"telnet","d":0.0,"sb":118,"db":174,"c":1,"f":"R2L","sc":[0.3992,0.0045,0.0068]},{"i":5075,"p":"udp","s":"private","d":0.0,"sb":105,"db":0,"c":1,"f":"normal","sc":[0.4287,0.0928,0.0003]},{"i":5175,"p":"tcp","s":"telnet","d":0.0,"sb":0,"db":44,"c":1,"f":"DoS","sc":[0.5509,0.015,0.1148]},{"i":5254,"p":"tcp","s":"ftp_data","d":0.0,"sb":0,"db":0,"c":199,"f":"DoS","sc":[0.6085,0.8773,1.0]},{"i":5269,"p":"tcp","s":"ftp","d":0.0,"sb":26,"db":157,"c":1,"f":"R2L","sc":[0.416,0.0,0.0002]},{"i":5281,"p":"tcp","s":"http","d":0.0,"sb":273,"db":339,"c":24,"f":"normal","sc":[0.33,0.0025,0.0]},{"i":5311,"p":"udp","s":"domain_u","d":0.0,"sb":33,"db":0,"c":1,"f":"normal","sc":[0.4565,0.0024,0.0]},{"i":5347,"p":"tcp","s":"sunrpc","d":0.0,"sb":0,"db":0,"c":125,"f":"DoS","sc":[0.5839,0.9993,1.0]},{"i":5438,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":1,"f":"Probe","sc":[0.5949,1.0,1.0]},{"i":5460,"p":"tcp","s":"http","d":2079.0,"sb":74024,"db":0,"c":8,"f":"DoS","sc":[0.5132,0.96,0.7736]},{"i":5478,"p":"tcp","s":"telnet","d":2.0,"sb":398,"db":3881,"c":1,"f":"U2R","sc":[0.4851,0.0047,0.4365]},{"i":5488,"p":"udp","s":"private","d":0.0,"sb":44,"db":0,"c":2,"f":"R2L","sc":[0.4215,0.0688,0.0009]},{"i":5539,"p":"tcp","s":"http","d":0.0,"sb":219,"db":311,"c":6,"f":"normal","sc":[0.327,0.0037,0.0]},{"i":5549,"p":"icmp","s":"eco_i","d":0.0,"sb":18,"db":0,"c":1,"f":"Probe","sc":[0.4868,0.9847,0.9999]},{"i":5558,"p":"tcp","s":"ftp","d":281.0,"sb":164,"db":601,"c":1,"f":"R2L","sc":[0.4238,0.0,0.0002]},{"i":5605,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":260,"f":"DoS","sc":[0.6079,0.9999,1.0]},{"i":5648,"p":"icmp","s":"tim_i","d":0.0,"sb":564,"db":0,"c":1,"f":"normal","sc":[0.4244,0.3635,0.0391]},{"i":5668,"p":"tcp","s":"other","d":0.0,"sb":0,"db":0,"c":491,"f":"Probe","sc":[0.6579,0.9989,1.0]},{"i":5790,"p":"tcp","s":"ftp_data","d":0.0,"sb":12,"db":0,"c":2,"f":"R2L","sc":[0.4334,0.3668,0.3381]},{"i":5890,"p":"tcp","s":"http","d":0.0,"sb":291,"db":684,"c":6,"f":"normal","sc":[0.3308,0.003,0.0]},{"i":5927,"p":"tcp","s":"other","d":0.0,"sb":0,"db":0,"c":463,"f":"Probe","sc":[0.6572,0.9981,1.0]},{"i":5952,"p":"tcp","s":"http","d":0.0,"sb":281,"db":762,"c":3,"f":"normal","sc":[0.3235,0.0022,0.0]},{"i":5960,"p":"tcp","s":"ftp","d":54.0,"sb":148,"db":643,"c":1,"f":"U2R","sc":[0.3938,0.2764,0.0014]},{"i":5967,"p":"udp","s":"private","d":0.0,"sb":1,"db":1,"c":112,"f":"Probe","sc":[0.5301,0.9978,1.0]},{"i":5986,"p":"tcp","s":"telnet","d":2224.0,"sb":3548,"db":37496,"c":1,"f":"U2R","sc":[0.5697,0.1886,0.0003]},{"i":5990,"p":"udp","s":"private","d":0.0,"sb":44,"db":0,"c":4,"f":"R2L","sc":[0.4212,0.0683,0.0061]},{"i":5998,"p":"tcp","s":"pop_3","d":4.0,"sb":32,"db":93,"c":1,"f":"R2L","sc":[0.3588,0.001,0.0]},{"i":6055,"p":"tcp","s":"Z39_50","d":0.0,"sb":0,"db":0,"c":137,"f":"DoS","sc":[0.5786,0.9908,1.0]},{"i":6083,"p":"tcp","s":"sunrpc","d":0.0,"sb":0,"db":0,"c":5,"f":"Probe","sc":[0.5918,0.8099,0.9204]},{"i":6085,"p":"tcp","s":"pop_3","d":6.0,"sb":0,"db":36,"c":3,"f":"Probe","sc":[0.6211,0.4049,0.193]},{"i":6158,"p":"tcp","s":"pop_3","d":4.0,"sb":32,"db":93,"c":1,"f":"R2L","sc":[0.3614,0.002,0.0005]},{"i":6164,"p":"tcp","s":"smtp","d":1.0,"sb":2599,"db":293,"c":2,"f":"DoS","sc":[0.3762,0.0029,0.0016]},{"i":6272,"p":"tcp","s":"pop_3","d":4.0,"sb":32,"db":93,"c":1,"f":"R2L","sc":[0.3553,0.0019,0.0002]},{"i":6276,"p":"tcp","s":"http","d":0.0,"sb":282,"db":4424,"c":2,"f":"normal","sc":[0.3214,0.0091,0.0]},{"i":6350,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":261,"f":"DoS","sc":[0.6124,0.9999,1.0]},{"i":6361,"p":"tcp","s":"smtp","d":1.0,"sb":2599,"db":261,"c":1,"f":"DoS","sc":[0.3628,0.0013,0.0005]},{"i":6495,"p":"udp","s":"private","d":0.0,"sb":46,"db":43,"c":114,"f":"normal","sc":[0.4454,0.4485,0.0052]},{"i":6512,"p":"tcp","s":"http","d":0.0,"sb":305,"db":15924,"c":2,"f":"normal","sc":[0.334,0.0034,0.0]},{"i":6601,"p":"tcp","s":"http","d":0.0,"sb":354,"db":286,"c":11,"f":"normal","sc":[0.3224,0.0041,0.0]},{"i":6660,"p":"tcp","s":"pop_3","d":4.0,"sb":26,"db":93,"c":1,"f":"R2L","sc":[0.3552,0.0011,0.0002]},{"i":6667,"p":"tcp","s":"pm_dump","d":0.0,"sb":44,"db":192,"c":5,"f":"Probe","sc":[0.455,0.8452,0.1671]},{"i":6684,"p":"tcp","s":"smtp","d":0.0,"sb":0,"db":83,"c":1,"f":"normal","sc":[0.3578,0.0036,0.0212]},{"i":6691,"p":"tcp","s":"http","d":0.0,"sb":343,"db":753,"c":11,"f":"normal","sc":[0.3213,0.01,0.0]},{"i":6720,"p":"tcp","s":"http","d":440.0,"sb":257,"db":275,"c":4,"f":"normal","sc":[0.3679,0.0139,0.0]},{"i":6721,"p":"tcp","s":"pop_3","d":0.0,"sb":0,"db":36,"c":1,"f":"Probe","sc":[0.5502,0.2683,0.002]},{"i":6744,"p":"tcp","s":"netbios_dgm","d":0.0,"sb":0,"db":0,"c":283,"f":"DoS","sc":[0.5898,0.9991,1.0]},{"i":6757,"p":"tcp","s":"http","d":0.0,"sb":54540,"db":8314,"c":4,"f":"DoS","sc":[0.3791,0.0667,0.5296]},{"i":6853,"p":"tcp","s":"ftp","d":23.0,"sb":146,"db":650,"c":1,"f":"U2R","sc":[0.4306,0.0041,0.0296]},{"i":6868,"p":"icmp","s":"ecr_i","d":0.0,"sb":1008,"db":0,"c":56,"f":"DoS","sc":[0.4524,0.7742,1.0]},{"i":6921,"p":"tcp","s":"http","d":0.0,"sb":336,"db":7143,"c":5,"f":"normal","sc":[0.3213,0.0094,0.0]},{"i":7132,"p":"tcp","s":"imap4","d":91.0,"sb":1352,"db":291,"c":1,"f":"R2L","sc":[0.5267,0.8792,0.0384]},{"i":7156,"p":"tcp","s":"http","d":0.0,"sb":347,"db":668,"c":31,"f":"normal","sc":[0.3272,0.0123,0.0]},{"i":7242,"p":"tcp","s":"ftp","d":0.0,"sb":0,"db":0,"c":246,"f":"DoS","sc":[0.6106,0.9995,1.0]},{"i":7272,"p":"tcp","s":"http","d":0.0,"sb":248,"db":489,"c":3,"f":"normal","sc":[0.3386,0.0114,0.0]},{"i":7384,"p":"tcp","s":"telnet","d":1.0,"sb":0,"db":3,"c":1,"f":"Probe","sc":[0.5527,0.0171,0.0022]},{"i":7528,"p":"udp","s":"private","d":0.0,"sb":48,"db":0,"c":3,"f":"R2L","sc":[0.4223,0.0676,0.0033]},{"i":7583,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":153,"f":"DoS","sc":[0.6333,1.0,1.0]},{"i":7630,"p":"tcp","s":"sunrpc","d":0.0,"sb":0,"db":0,"c":1,"f":"Probe","sc":[0.558,0.5999,0.0285]},{"i":7719,"p":"tcp","s":"http","d":0.0,"sb":211,"db":59205,"c":21,"f":"normal","sc":[0.3582,0.0043,0.0]},{"i":7834,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":1,"f":"Probe","sc":[0.5705,1.0,1.0]},{"i":7954,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":1,"f":"Probe","sc":[0.6198,1.0,1.0]},{"i":8029,"p":"udp","s":"domain_u","d":0.0,"sb":46,"db":46,"c":143,"f":"normal","sc":[0.3851,0.0004,0.0]},{"i":8030,"p":"tcp","s":"http","d":0.0,"sb":214,"db":5041,"c":15,"f":"normal","sc":[0.3246,0.002,0.0]},{"i":8044,"p":"tcp","s":"other","d":0.0,"sb":0,"db":0,"c":511,"f":"Probe","sc":[0.6577,0.9992,1.0]},{"i":8125,"p":"tcp","s":"telnet","d":2.0,"sb":398,"db":3881,"c":1,"f":"U2R","sc":[0.4777,0.0079,0.8654]},{"i":8176,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":408,"f":"Probe","sc":[0.6508,1.0,1.0]},{"i":8179,"p":"tcp","s":"other","d":0.0,"sb":0,"db":0,"c":503,"f":"Probe","sc":[0.6584,0.9991,1.0]},{"i":8205,"p":"udp","s":"private","d":0.0,"sb":28,"db":0,"c":83,"f":"normal","sc":[0.4925,1.0,1.0]},{"i":8238,"p":"tcp","s":"http","d":0.0,"sb":257,"db":699,"c":13,"f":"normal","sc":[0.3201,0.0042,0.0]},{"i":8299,"p":"icmp","s":"ecr_i","d":0.0,"sb":6408,"db":0,"c":3,"f":"normal","sc":[0.4399,0.4852,0.9971]},{"i":8334,"p":"tcp","s":"http","d":0.0,"sb":219,"db":1183,"c":34,"f":"normal","sc":[0.3293,0.0135,0.0]},{"i":8341,"p":"udp","s":"private","d":0.0,"sb":105,"db":105,"c":1,"f":"R2L","sc":[0.4236,0.0654,0.0]},{"i":8395,"p":"tcp","s":"http","d":0.0,"sb":229,"db":2645,"c":1,"f":"normal","sc":[0.3623,0.031,0.0]},{"i":8428,"p":"udp","s":"other","d":0.0,"sb":1,"db":1,"c":141,"f":"Probe","sc":[0.5366,0.7098,0.9993]},{"i":8438,"p":"tcp","s":"ftp_data","d":0.0,"sb":151,"db":0,"c":1,"f":"normal","sc":[0.3823,0.0113,0.0001]},{"i":8507,"p":"tcp","s":"ftp","d":282.0,"sb":162,"db":599,"c":1,"f":"R2L","sc":[0.451,0.0,0.003]},{"i":8602,"p":"tcp","s":"smtp","d":1.0,"sb":2599,"db":293,"c":2,"f":"DoS","sc":[0.3755,0.0023,0.0021]},{"i":8637,"p":"tcp","s":"other","d":0.0,"sb":0,"db":0,"c":481,"f":"Probe","sc":[0.6556,0.9988,1.0]},{"i":8647,"p":"tcp","s":"telnet","d":154.0,"sb":1510,"db":3349,"c":1,"f":"U2R","sc":[0.4487,0.2743,0.179]},{"i":8668,"p":"tcp","s":"other","d":0.0,"sb":0,"db":0,"c":503,"f":"Probe","sc":[0.6577,0.9991,1.0]},{"i":8692,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":2,"f":"Probe","sc":[0.6135,0.8981,1.0]},{"i":8766,"p":"tcp","s":"telnet","d":73.0,"sb":3222,"db":4004,"c":1,"f":"U2R","sc":[0.4528,0.1256,0.3258]},{"i":9025,"p":"tcp","s":"http","d":0.0,"sb":219,"db":2828,"c":10,"f":"normal","sc":[0.3229,0.0122,0.0]},{"i":9037,"p":"tcp","s":"ftp","d":282.0,"sb":164,"db":599,"c":1,"f":"R2L","sc":[0.4557,0.0,0.0064]},{"i":9055,"p":"tcp","s":"courier","d":0.0,"sb":0,"db":0,"c":1,"f":"Probe","sc":[0.5926,0.9999,0.9999]},{"i":9064,"p":"tcp","s":"telnet","d":72.0,"sb":2783,"db":15142,"c":1,"f":"U2R","sc":[0.5544,0.9972,0.4054]},{"i":9082,"p":"tcp","s":"telnet","d":54.0,"sb":3256,"db":36458,"c":1,"f":"U2R","sc":[0.5204,0.872,0.0433]},{"i":9128,"p":"tcp","s":"ftp_data","d":0.0,"sb":116,"db":0,"c":1,"f":"U2R","sc":[0.4013,0.0208,0.0016]},{"i":9225,"p":"tcp","s":"http","d":0.0,"sb":228,"db":617,"c":27,"f":"normal","sc":[0.3255,0.0118,0.0]},{"i":9243,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":158,"f":"DoS","sc":[0.6353,1.0,1.0]},{"i":9312,"p":"tcp","s":"telnet","d":3.0,"sb":24,"db":109,"c":3,"f":"Probe","sc":[0.5519,0.4109,0.3278]},{"i":9324,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":249,"f":"DoS","sc":[0.6408,1.0,1.0]},{"i":9378,"p":"tcp","s":"ftp","d":19.0,"sb":127,"db":649,"c":1,"f":"U2R","sc":[0.4231,0.0004,0.0608]},{"i":9517,"p":"tcp","s":"ftp_data","d":0.0,"sb":738,"db":0,"c":2,"f":"normal","sc":[0.3827,0.0169,0.0001]},{"i":9580,"p":"tcp","s":"pop_3","d":0.0,"sb":0,"db":0,"c":3,"f":"Probe","sc":[0.6165,0.0027,0.0392]},{"i":9596,"p":"tcp","s":"telnet","d":61.0,"sb":195,"db":2051,"c":1,"f":"U2R","sc":[0.4237,0.0047,0.1097]},{"i":9605,"p":"tcp","s":"ftp","d":281.0,"sb":162,"db":597,"c":1,"f":"R2L","sc":[0.5058,0.0,0.0007]},{"i":9623,"p":"tcp","s":"http","d":805.0,"sb":59424,"db":1,"c":33,"f":"DoS","sc":[0.5289,0.9835,0.4793]},{"i":9629,"p":"tcp","s":"http","d":2071.0,"sb":56068,"db":0,"c":10,"f":"DoS","sc":[0.5256,0.9668,0.7632]},{"i":9632,"p":"tcp","s":"ftp_data","d":0.0,"sb":12,"db":0,"c":1,"f":"R2L","sc":[0.4208,0.1709,0.5018]},{"i":9755,"p":"tcp","s":"other","d":0.0,"sb":0,"db":0,"c":461,"f":"Probe","sc":[0.6563,0.998,1.0]},{"i":9764,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":132,"f":"DoS","sc":[0.6008,0.9987,1.0]},{"i":9789,"p":"tcp","s":"http","d":0.0,"sb":311,"db":1689,"c":13,"f":"normal","sc":[0.3203,0.0026,0.0]},{"i":9815,"p":"udp","s":"domain_u","d":0.0,"sb":44,"db":44,"c":212,"f":"normal","sc":[0.3947,0.0007,0.0]},{"i":9833,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":222,"f":"DoS","sc":[0.6095,0.9997,1.0]},{"i":9934,"p":"tcp","s":"pop_3","d":4.0,"sb":28,"db":93,"c":1,"f":"R2L","sc":[0.3578,0.0014,0.0006]},{"i":10047,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":282,"f":"DoS","sc":[0.6146,0.9999,1.0]},{"i":10072,"p":"tcp","s":"http","d":0.0,"sb":293,"db":1107,"c":36,"f":"normal","sc":[0.3411,0.0098,0.0]},{"i":10121,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":138,"f":"DoS","sc":[0.6337,1.0,1.0]},{"i":10126,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":150,"f":"DoS","sc":[0.6325,1.0,1.0]},{"i":10213,"p":"tcp","s":"sunrpc","d":0.0,"sb":0,"db":0,"c":1,"f":"Probe","sc":[0.5497,0.294,0.0094]},{"i":10244,"p":"tcp","s":"other","d":0.0,"sb":0,"db":0,"c":511,"f":"Probe","sc":[0.6559,0.9988,1.0]},{"i":10245,"p":"udp","s":"private","d":0.0,"sb":105,"db":146,"c":2,"f":"R2L","sc":[0.428,0.1529,0.0001]},{"i":10256,"p":"tcp","s":"other","d":0.0,"sb":0,"db":0,"c":482,"f":"Probe","sc":[0.6568,0.9987,1.0]},{"i":10359,"p":"udp","s":"private","d":0.0,"sb":51,"db":0,"c":4,"f":"R2L","sc":[0.4235,0.0665,0.0027]},{"i":10464,"p":"tcp","s":"smtp","d":0.0,"sb":1074,"db":332,"c":2,"f":"normal","sc":[0.4335,0.0097,0.0]},{"i":10482,"p":"tcp","s":"ftp","d":283.0,"sb":158,"db":595,"c":1,"f":"R2L","sc":[0.4243,0.0,0.007]},{"i":10490,"p":"tcp","s":"http","d":0.0,"sb":278,"db":14781,"c":1,"f":"normal","sc":[0.35,0.0091,0.0]},{"i":10512,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":199,"f":"DoS","sc":[0.6057,0.9997,1.0]},{"i":10686,"p":"tcp","s":"telnet","d":26.0,"sb":156,"db":1561,"c":1,"f":"U2R","sc":[0.4575,0.806,0.0054]},{"i":10697,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":110,"f":"DoS","sc":[0.629,1.0,1.0]},{"i":10741,"p":"udp","s":"private","d":0.0,"sb":105,"db":147,"c":1,"f":"R2L","sc":[0.427,0.087,0.0]},{"i":10821,"p":"tcp","s":"smtp","d":0.0,"sb":0,"db":0,"c":1,"f":"normal","sc":[0.5914,0.0255,0.9626]},{"i":10857,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":169,"f":"DoS","sc":[0.6359,1.0,1.0]},{"i":10859,"p":"tcp","s":"pop_3","d":4.0,"sb":32,"db":93,"c":1,"f":"R2L","sc":[0.3584,0.0011,0.0]},{"i":10909,"p":"tcp","s":"http","d":0.0,"sb":248,"db":4750,"c":3,"f":"normal","sc":[0.3256,0.0032,0.0]},{"i":10929,"p":"tcp","s":"ftp","d":31.0,"sb":189,"db":541,"c":1,"f":"U2R","sc":[0.4147,0.0154,0.0444]},{"i":10995,"p":"tcp","s":"telnet","d":804.0,"sb":1589,"db":36386,"c":1,"f":"U2R","sc":[0.5582,0.0,0.0001]},{"i":11004,"p":"icmp","s":"eco_i","d":0.0,"sb":18,"db":0,"c":1,"f":"Probe","sc":[0.4853,0.983,0.9999]},{"i":11045,"p":"tcp","s":"http","d":0.0,"sb":54540,"db":8314,"c":4,"f":"DoS","sc":[0.4002,0.0551,1.0]},{"i":11051,"p":"tcp","s":"http","d":0.0,"sb":228,"db":30900,"c":1,"f":"normal","sc":[0.3517,0.0041,0.0]},{"i":11099,"p":"tcp","s":"http","d":0.0,"sb":289,"db":2126,"c":12,"f":"normal","sc":[0.3276,0.0024,0.0]},{"i":11103,"p":"tcp","s":"http","d":2060.0,"sb":56504,"db":1,"c":11,"f":"DoS","sc":[0.5345,0.9763,0.2946]},{"i":11404,"p":"tcp","s":"telnet","d":31.0,"sb":198,"db":1608,"c":1,"f":"U2R","sc":[0.4455,0.0032,0.0356]},{"i":11498,"p":"icmp","s":"ecr_i","d":0.0,"sb":1032,"db":0,"c":477,"f":"DoS","sc":[0.514,0.9964,1.0]},{"i":11573,"p":"tcp","s":"ftp_data","d":0.0,"sb":2209,"db":0,"c":1,"f":"U2R","sc":[0.4204,0.0376,0.0005]},{"i":11659,"p":"tcp","s":"gopher","d":0.0,"sb":0,"db":0,"c":120,"f":"DoS","sc":[0.6077,1.0,1.0]},{"i":11693,"p":"tcp","s":"telnet","d":0.0,"sb":126,"db":174,"c":1,"f":"R2L","sc":[0.3916,0.0018,0.0058]},{"i":11720,"p":"tcp","s":"telnet","d":198.0,"sb":2442,"db":10661,"c":1,"f":"U2R","sc":[0.4967,0.3722,0.3105]},{"i":11844,"p":"tcp","s":"other","d":0.0,"sb":0,"db":0,"c":490,"f":"Probe","sc":[0.6534,0.999,1.0]},{"i":11860,"p":"tcp","s":"imap4","d":0.0,"sb":0,"db":44,"c":2,"f":"Probe","sc":[0.5914,0.991,0.4328]},{"i":11922,"p":"tcp","s":"courier","d":0.0,"sb":0,"db":0,"c":101,"f":"DoS","sc":[0.5738,0.9903,1.0]},{"i":11924,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":135,"f":"DoS","sc":[0.6344,1.0,1.0]},{"i":11934,"p":"tcp","s":"ftp_data","d":0.0,"sb":12,"db":0,"c":1,"f":"R2L","sc":[0.389,0.0091,0.0005]},{"i":11981,"p":"tcp","s":"csnet_ns","d":0.0,"sb":0,"db":0,"c":248,"f":"DoS","sc":[0.5884,0.9987,1.0]},{"i":12061,"p":"tcp","s":"sunrpc","d":0.0,"sb":0,"db":0,"c":4,"f":"Probe","sc":[0.6015,0.4569,0.9233]},{"i":12095,"p":"tcp","s":"ftp_data","d":0.0,"sb":12,"db":0,"c":2,"f":"R2L","sc":[0.4179,0.1879,0.0455]},{"i":12150,"p":"tcp","s":"http","d":0.0,"sb":232,"db":5422,"c":8,"f":"normal","sc":[0.3229,0.0023,0.0]},{"i":12205,"p":"tcp","s":"imap4","d":0.0,"sb":0,"db":0,"c":2,"f":"Probe","sc":[0.5601,0.3239,0.2618]},{"i":12369,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":65,"f":"Probe","sc":[0.6374,0.9989,1.0]},{"i":12414,"p":"tcp","s":"telnet","d":0.0,"sb":0,"db":0,"c":1,"f":"Probe","sc":[0.5868,0.0064,0.005]},{"i":12486,"p":"tcp","s":"telnet","d":31.0,"sb":197,"db":1644,"c":1,"f":"U2R","sc":[0.5052,0.0332,0.0087]},{"i":12525,"p":"tcp","s":"telnet","d":314.0,"sb":2602,"db":3167,"c":1,"f":"U2R","sc":[0.5259,0.0671,0.9675]},{"i":12530,"p":"tcp","s":"telnet","d":73.0,"sb":3741,"db":25423,"c":1,"f":"U2R","sc":[0.465,0.7598,0.0218]},{"i":12535,"p":"tcp","s":"other","d":0.0,"sb":0,"db":0,"c":494,"f":"Probe","sc":[0.6572,0.999,1.0]},{"i":12557,"p":"tcp","s":"pop_3","d":8.0,"sb":32,"db":93,"c":1,"f":"R2L","sc":[0.3604,0.001,0.0001]},{"i":12599,"p":"tcp","s":"sunrpc","d":0.0,"sb":0,"db":0,"c":4,"f":"Probe","sc":[0.6032,0.3819,0.9751]},{"i":12658,"p":"tcp","s":"ftp","d":49.0,"sb":158,"db":504,"c":1,"f":"U2R","sc":[0.3938,0.2843,0.0008]},{"i":12734,"p":"tcp","s":"ftp_data","d":0.0,"sb":10946,"db":0,"c":1,"f":"U2R","sc":[0.445,0.0882,0.0001]},{"i":12912,"p":"tcp","s":"telnet","d":62.0,"sb":2615,"db":4233,"c":1,"f":"U2R","sc":[0.4843,0.8404,0.0226]},{"i":12985,"p":"tcp","s":"ftp_data","d":0.0,"sb":19,"db":0,"c":1,"f":"normal","sc":[0.3869,0.013,0.0003]},{"i":13019,"p":"tcp","s":"pop_3","d":0.0,"sb":0,"db":0,"c":1,"f":"Probe","sc":[0.5678,0.0092,0.0033]},{"i":13044,"p":"tcp","s":"ftp","d":282.0,"sb":162,"db":597,"c":1,"f":"R2L","sc":[0.4689,0.0,0.0464]},{"i":13055,"p":"tcp","s":"smtp","d":1.0,"sb":1965,"db":332,"c":1,"f":"normal","sc":[0.3726,0.0031,0.0]},{"i":13115,"p":"tcp","s":"other","d":0.0,"sb":0,"db":0,"c":458,"f":"Probe","sc":[0.672,1.0,1.0]},{"i":13139,"p":"tcp","s":"other","d":0.0,"sb":0,"db":0,"c":511,"f":"Probe","sc":[0.6572,0.9992,1.0]},{"i":13212,"p":"icmp","s":"eco_i","d":0.0,"sb":20,"db":0,"c":486,"f":"Probe","sc":[0.6037,1.0,0.9999]},{"i":13483,"p":"tcp","s":"ftp","d":6.0,"sb":94,"db":332,"c":1,"f":"U2R","sc":[0.3976,0.0608,0.9417]},{"i":13508,"p":"tcp","s":"netstat","d":0.0,"sb":0,"db":0,"c":292,"f":"DoS","sc":[0.5923,0.9996,1.0]},{"i":13523,"p":"tcp","s":"http","d":0.0,"sb":314,"db":16176,"c":16,"f":"normal","sc":[0.3271,0.0069,0.0]},{"i":13627,"p":"tcp","s":"pop_3","d":4.0,"sb":32,"db":93,"c":1,"f":"R2L","sc":[0.3555,0.001,0.0]},{"i":13699,"p":"tcp","s":"pop_3","d":4.0,"sb":30,"db":93,"c":1,"f":"R2L","sc":[0.3537,0.0008,0.0]},{"i":13712,"p":"tcp","s":"http","d":0.0,"sb":294,"db":4414,"c":4,"f":"normal","sc":[0.3189,0.0043,0.0]},{"i":13759,"p":"tcp","s":"pop_3","d":4.0,"sb":32,"db":93,"c":1,"f":"R2L","sc":[0.3538,0.0008,0.0]},{"i":13811,"p":"tcp","s":"telnet","d":0.0,"sb":124,"db":174,"c":1,"f":"R2L","sc":[0.3901,0.0011,0.0001]},{"i":13878,"p":"tcp","s":"http","d":0.0,"sb":320,"db":370,"c":17,"f":"normal","sc":[0.322,0.007,0.0]},{"i":13919,"p":"tcp","s":"telnet","d":0.0,"sb":0,"db":0,"c":34,"f":"DoS","sc":[0.6169,0.9853,1.0]},{"i":13979,"p":"tcp","s":"ftp_data","d":280.0,"sb":283618,"db":0,"c":1,"f":"R2L","sc":[0.4503,0.1551,0.9683]},{"i":14013,"p":"tcp","s":"ftp_data","d":0.0,"sb":12,"db":0,"c":2,"f":"R2L","sc":[0.4302,0.3278,0.2316]},{"i":14031,"p":"tcp","s":"http","d":0.0,"sb":303,"db":261,"c":5,"f":"normal","sc":[0.3265,0.0031,0.0]},{"i":14185,"p":"udp","s":"private","d":0.0,"sb":50,"db":0,"c":3,"f":"R2L","sc":[0.4242,0.0657,0.0033]},{"i":14189,"p":"tcp","s":"http","d":0.0,"sb":300,"db":405,"c":3,"f":"normal","sc":[0.3209,0.0018,0.0]},{"i":14220,"p":"tcp","s":"telnet","d":92.0,"sb":2458,"db":9336,"c":1,"f":"U2R","sc":[0.4607,0.8701,0.0907]},{"i":14230,"p":"tcp","s":"telnet","d":0.0,"sb":124,"db":174,"c":1,"f":"R2L","sc":[0.4064,0.0068,0.0107]},{"i":14231,"p":"tcp","s":"other","d":0.0,"sb":0,"db":0,"c":510,"f":"Probe","sc":[0.6577,0.9992,1.0]},{"i":14346,"p":"tcp","s":"telnet","d":2.0,"sb":24,"db":110,"c":3,"f":"Probe","sc":[0.5533,0.3316,0.1585]},{"i":14435,"p":"icmp","s":"ecr_i","d":0.0,"sb":1008,"db":0,"c":83,"f":"DoS","sc":[0.4547,0.8197,1.0]},{"i":14488,"p":"tcp","s":"ftp","d":6.0,"sb":50,"db":199,"c":1,"f":"U2R","sc":[0.3812,0.0851,0.0002]},{"i":14495,"p":"tcp","s":"http","d":0.0,"sb":314,"db":9284,"c":10,"f":"normal","sc":[0.3216,0.0099,0.0]},{"i":14515,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":264,"f":"Probe","sc":[0.6479,0.9999,1.0]},{"i":14535,"p":"tcp","s":"telnet","d":0.0,"sb":121,"db":174,"c":1,"f":"R2L","sc":[0.3916,0.0011,0.0002]},{"i":14628,"p":"udp","s":"domain_u","d":0.0,"sb":45,"db":83,"c":146,"f":"normal","sc":[0.385,0.0004,0.0]},{"i":14634,"p":"tcp","s":"pop_3","d":0.0,"sb":0,"db":0,"c":1,"f":"Probe","sc":[0.5848,0.7795,0.9951]},{"i":14665,"p":"tcp","s":"http","d":0.0,"sb":233,"db":771,"c":9,"f":"normal","sc":[0.3178,0.005,0.0]},{"i":14730,"p":"tcp","s":"http","d":0.0,"sb":207,"db":1290,"c":2,"f":"normal","sc":[0.3288,0.0083,0.0]},{"i":14830,"p":"tcp","s":"http","d":0.0,"sb":284,"db":189,"c":6,"f":"normal","sc":[0.3185,0.0047,0.0]},{"i":14857,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":1,"f":"Probe","sc":[0.6199,1.0,1.0]},{"i":14872,"p":"udp","s":"domain_u","d":0.0,"sb":43,"db":43,"c":39,"f":"normal","sc":[0.3771,0.0001,0.0]},{"i":15047,"p":"icmp","s":"ecr_i","d":0.0,"sb":1032,"db":0,"c":509,"f":"DoS","sc":[0.5227,0.9987,1.0]},{"i":15095,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":274,"f":"DoS","sc":[0.6119,0.9999,1.0]},{"i":15133,"p":"icmp","s":"ecr_i","d":0.0,"sb":1032,"db":0,"c":119,"f":"DoS","sc":[0.4591,0.8715,1.0]},{"i":15153,"p":"tcp","s":"ftp","d":21.0,"sb":132,"db":572,"c":1,"f":"U2R","sc":[0.4034,0.0001,0.0042]},{"i":15170,"p":"tcp","s":"http","d":0.0,"sb":297,"db":4812,"c":1,"f":"normal","sc":[0.3484,0.003,0.0]},{"i":15172,"p":"udp","s":"private","d":0.0,"sb":54,"db":0,"c":3,"f":"R2L","sc":[0.4239,0.0677,0.0023]},{"i":15230,"p":"tcp","s":"telnet","d":0.0,"sb":0,"db":44,"c":1,"f":"DoS","sc":[0.554,0.0154,0.41]},{"i":15257,"p":"tcp","s":"http","d":0.0,"sb":297,"db":2445,"c":2,"f":"normal","sc":[0.3302,0.0155,0.0]},{"i":15272,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":236,"f":"DoS","sc":[0.6131,0.9998,1.0]},{"i":15319,"p":"tcp","s":"pop_3","d":0.0,"sb":0,"db":0,"c":4,"f":"Probe","sc":[0.6022,0.0197,0.4285]},{"i":15357,"p":"tcp","s":"domain","d":0.0,"sb":0,"db":0,"c":150,"f":"DoS","sc":[0.6117,0.9999,1.0]},{"i":15543,"p":"tcp","s":"ftp_data","d":0.0,"sb":0,"db":5020,"c":3,"f":"U2R","sc":[0.4343,0.2863,0.9496]},{"i":15621,"p":"icmp","s":"ecr_i","d":0.0,"sb":1008,"db":0,"c":229,"f":"DoS","sc":[0.4815,0.9543,1.0]},{"i":15648,"p":"tcp","s":"telnet","d":0.0,"sb":0,"db":0,"c":1,"f":"Probe","sc":[0.6057,0.1887,0.9511]},{"i":15671,"p":"udp","s":"private","d":0.0,"sb":46,"db":48,"c":45,"f":"normal","sc":[0.4351,0.15,0.0018]},{"i":15718,"p":"tcp","s":"imap4","d":3.0,"sb":0,"db":44,"c":2,"f":"Probe","sc":[0.5869,0.9842,0.8297]},{"i":15742,"p":"udp","s":"private","d":0.0,"sb":105,"db":0,"c":5,"f":"normal","sc":[0.4227,0.067,0.0]},{"i":15859,"p":"udp","s":"domain_u","d":0.0,"sb":44,"db":44,"c":2,"f":"normal","sc":[0.4089,0.0002,0.0]},{"i":15915,"p":"tcp","s":"smtp","d":1.0,"sb":2599,"db":293,"c":2,"f":"DoS","sc":[0.3928,0.012,0.0041]},{"i":15959,"p":"tcp","s":"http","d":0.0,"sb":304,"db":2239,"c":7,"f":"normal","sc":[0.3262,0.0108,0.0]},{"i":16008,"p":"udp","s":"private","d":0.0,"sb":1,"db":1,"c":67,"f":"Probe","sc":[0.5373,0.9955,1.0]},{"i":16019,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":440,"f":"Probe","sc":[0.6515,1.0,1.0]},{"i":16096,"p":"tcp","s":"pop_3","d":4.0,"sb":32,"db":93,"c":2,"f":"R2L","sc":[0.4131,0.0025,0.0003]},{"i":16217,"p":"tcp","s":"other","d":0.0,"sb":0,"db":0,"c":458,"f":"Probe","sc":[0.672,1.0,1.0]},{"i":16282,"p":"tcp","s":"other","d":0.0,"sb":0,"db":0,"c":452,"f":"Probe","sc":[0.6577,0.9979,1.0]},{"i":16298,"p":"tcp","s":"auth","d":0.0,"sb":0,"db":0,"c":236,"f":"DoS","sc":[0.6003,0.927,1.0]},{"i":16400,"p":"tcp","s":"ftp","d":0.0,"sb":26,"db":157,"c":1,"f":"R2L","sc":[0.4109,0.0,0.0002]},{"i":16514,"p":"tcp","s":"telnet","d":0.0,"sb":126,"db":174,"c":1,"f":"R2L","sc":[0.4028,0.0012,0.0003]},{"i":16572,"p":"tcp","s":"sunrpc","d":0.0,"sb":0,"db":0,"c":5,"f":"Probe","sc":[0.5907,0.6088,0.9225]},{"i":16630,"p":"tcp","s":"http","d":0.0,"sb":0,"db":0,"c":74,"f":"DoS","sc":[0.5828,0.9726,0.0636]},{"i":16652,"p":"tcp","s":"http","d":0.0,"sb":300,"db":2205,"c":16,"f":"normal","sc":[0.3214,0.0032,0.0]},{"i":16759,"p":"tcp","s":"http","d":0.0,"sb":306,"db":6300,"c":6,"f":"normal","sc":[0.3262,0.0028,0.0]},{"i":16806,"p":"udp","s":"private","d":0.0,"sb":56,"db":52,"c":445,"f":"normal","sc":[0.5116,0.9928,0.0022]},{"i":16898,"p":"icmp","s":"eco_i","d":0.0,"sb":20,"db":0,"c":1,"f":"Probe","sc":[0.5018,0.9787,0.9995]},{"i":16934,"p":"tcp","s":"telnet","d":0.0,"sb":121,"db":174,"c":1,"f":"R2L","sc":[0.4024,0.0076,0.0133]},{"i":16950,"p":"tcp","s":"http","d":796.0,"sb":57964,"db":0,"c":76,"f":"DoS","sc":[0.5311,0.9846,0.772]},{"i":17045,"p":"tcp","s":"http","d":0.0,"sb":326,"db":4068,"c":12,"f":"normal","sc":[0.3228,0.0038,0.0]},{"i":17098,"p":"tcp","s":"pop_3","d":1.0,"sb":0,"db":36,"c":3,"f":"Probe","sc":[0.603,0.5772,0.2308]},{"i":17200,"p":"tcp","s":"ftp_data","d":0.0,"sb":12,"db":0,"c":1,"f":"R2L","sc":[0.4236,0.2341,0.4166]},{"i":17244,"p":"tcp","s":"finger","d":0.0,"sb":0,"db":0,"c":33,"f":"DoS","sc":[0.6031,0.9404,1.0]},{"i":17283,"p":"tcp","s":"http","d":0.0,"sb":242,"db":555,"c":1,"f":"normal","sc":[0.3391,0.0141,0.0]},{"i":17354,"p":"icmp","s":"eco_i","d":0.0,"sb":18,"db":0,"c":1,"f":"Probe","sc":[0.4892,0.9933,0.9999]},{"i":17361,"p":"tcp","s":"bgp","d":0.0,"sb":0,"db":0,"c":273,"f":"DoS","sc":[0.591,0.999,1.0]},{"i":17426,"p":"tcp","s":"telnet","d":3.0,"sb":0,"db":15,"c":4,"f":"Probe","sc":[0.5843,0.0099,0.5478]},{"i":17431,"p":"tcp","s":"http","d":0.0,"sb":283,"db":1577,"c":17,"f":"normal","sc":[0.3216,0.0107,0.0]},{"i":17504,"p":"tcp","s":"http","d":0.0,"sb":0,"db":0,"c":34,"f":"DoS","sc":[0.5704,0.9467,0.0047]},{"i":17567,"p":"tcp","s":"telnet","d":84.0,"sb":2742,"db":5433,"c":1,"f":"U2R","sc":[0.4709,0.9265,0.9609]},{"i":17613,"p":"tcp","s":"other","d":0.0,"sb":0,"db":0,"c":1,"f":"Probe","sc":[0.5556,0.9598,0.9999]},{"i":17675,"p":"tcp","s":"pop_3","d":4.0,"sb":28,"db":93,"c":1,"f":"R2L","sc":[0.3567,0.0012,0.0008]},{"i":17700,"p":"tcp","s":"http","d":0.0,"sb":207,"db":872,"c":9,"f":"normal","sc":[0.3194,0.0098,0.0]},{"i":17730,"p":"tcp","s":"http","d":0.0,"sb":244,"db":3907,"c":14,"f":"normal","sc":[0.3212,0.0103,0.0]},{"i":17784,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":255,"f":"DoS","sc":[0.6408,1.0,1.0]},{"i":17812,"p":"tcp","s":"telnet","d":1.0,"sb":117,"db":1357,"c":1,"f":"U2R","sc":[0.4026,0.0018,0.0006]},{"i":17823,"p":"udp","s":"private","d":0.0,"sb":105,"db":146,"c":1,"f":"R2L","sc":[0.4297,0.1896,0.0]},{"i":17843,"p":"tcp","s":"telnet","d":0.0,"sb":118,"db":174,"c":1,"f":"R2L","sc":[0.3948,0.002,0.0058]},{"i":17953,"p":"tcp","s":"http","d":0.0,"sb":207,"db":365,"c":7,"f":"normal","sc":[0.3211,0.0021,0.0]},{"i":18005,"p":"tcp","s":"pop_3","d":4.0,"sb":28,"db":93,"c":1,"f":"R2L","sc":[0.3552,0.0011,0.0001]},{"i":18063,"p":"tcp","s":"http","d":0.0,"sb":219,"db":875,"c":23,"f":"normal","sc":[0.3232,0.0113,0.0]},{"i":18209,"p":"tcp","s":"http","d":0.0,"sb":216,"db":106411,"c":2,"f":"normal","sc":[0.3563,0.0143,0.0]},{"i":18224,"p":"tcp","s":"telnet","d":69.0,"sb":2458,"db":223095,"c":1,"f":"U2R","sc":[0.5152,0.8218,0.048]},{"i":18232,"p":"tcp","s":"sunrpc","d":0.0,"sb":0,"db":0,"c":4,"f":"Probe","sc":[0.5984,0.5111,0.9294]},{"i":18234,"p":"tcp","s":"ftp_data","d":0.0,"sb":283618,"db":0,"c":1,"f":"U2R","sc":[0.4273,0.0242,0.0]},{"i":18243,"p":"tcp","s":"http","d":0.0,"sb":320,"db":478,"c":8,"f":"normal","sc":[0.3195,0.0097,0.0]},{"i":18311,"p":"tcp","s":"other","d":0.0,"sb":240,"db":611,"c":2,"f":"R2L","sc":[0.4448,0.0083,0.0001]},{"i":18365,"p":"tcp","s":"http","d":0.0,"sb":221,"db":2613,"c":3,"f":"normal","sc":[0.3196,0.0092,0.0]},{"i":18399,"p":"tcp","s":"http","d":0.0,"sb":224,"db":2755,"c":11,"f":"normal","sc":[0.3189,0.0044,0.0]},{"i":18420,"p":"icmp","s":"eco_i","d":0.0,"sb":40008,"db":0,"c":3,"f":"normal","sc":[0.4867,0.2064,0.0092]},{"i":18443,"p":"tcp","s":"ftp_data","d":0.0,"sb":3346,"db":0,"c":1,"f":"U2R","sc":[0.4107,0.0224,0.0001]},{"i":18570,"p":"tcp","s":"ftp_data","d":0.0,"sb":35892,"db":0,"c":1,"f":"normal","sc":[0.3999,0.0107,0.0]},{"i":18645,"p":"tcp","s":"ftp","d":282.0,"sb":162,"db":597,"c":1,"f":"R2L","sc":[0.4366,0.0,0.0111]},{"i":18684,"p":"udp","s":"private","d":0.0,"sb":105,"db":145,"c":1,"f":"normal","sc":[0.4243,0.0644,0.0]},{"i":18816,"p":"tcp","s":"pop_3","d":4.0,"sb":32,"db":93,"c":1,"f":"R2L","sc":[0.3566,0.0015,0.0003]},{"i":18839,"p":"udp","s":"private","d":0.0,"sb":105,"db":146,"c":3,"f":"R2L","sc":[0.4575,0.113,0.0]},{"i":18862,"p":"tcp","s":"telnet","d":89.0,"sb":3750,"db":27510,"c":1,"f":"U2R","sc":[0.5183,0.9888,0.1177]},{"i":18881,"p":"udp","s":"other","d":0.0,"sb":1,"db":1,"c":39,"f":"Probe","sc":[0.521,0.2054,0.9998]},{"i":18927,"p":"tcp","s":"ftp_data","d":280.0,"sb":283618,"db":0,"c":1,"f":"R2L","sc":[0.4523,0.2167,0.9434]},{"i":18940,"p":"tcp","s":"http","d":0.0,"sb":231,"db":260,"c":1,"f":"normal","sc":[0.3247,0.0021,0.0]},{"i":18982,"p":"tcp","s":"other","d":0.0,"sb":0,"db":0,"c":1,"f":"R2L","sc":[0.4452,0.028,0.8141]},{"i":19078,"p":"tcp","s":"ftp","d":35.0,"sb":96,"db":533,"c":1,"f":"U2R","sc":[0.3911,0.1909,0.0055]},{"i":19116,"p":"tcp","s":"pop_3","d":4.0,"sb":30,"db":93,"c":1,"f":"R2L","sc":[0.35,0.0009,0.0]},{"i":19128,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":102,"f":"DoS","sc":[0.6182,0.9963,1.0]},{"i":19193,"p":"tcp","s":"http","d":0.0,"sb":0,"db":0,"c":24,"f":"DoS","sc":[0.6033,0.9983,1.0]},{"i":19272,"p":"tcp","s":"telnet","d":0.0,"sb":124,"db":174,"c":1,"f":"R2L","sc":[0.3978,0.004,0.0101]},{"i":19300,"p":"tcp","s":"http","d":0.0,"sb":0,"db":0,"c":72,"f":"DoS","sc":[0.5792,0.9732,0.0729]},{"i":19403,"p":"tcp","s":"pop_3","d":4.0,"sb":32,"db":93,"c":1,"f":"R2L","sc":[0.3551,0.0009,0.0]},{"i":19489,"p":"tcp","s":"ftp_data","d":0.0,"sb":2209,"db":0,"c":1,"f":"U2R","sc":[0.4371,0.0667,0.0007]},{"i":19556,"p":"tcp","s":"http","d":0.0,"sb":226,"db":3894,"c":2,"f":"normal","sc":[0.3333,0.0051,0.0]},{"i":19619,"p":"tcp","s":"ftp_data","d":280.0,"sb":283618,"db":0,"c":2,"f":"R2L","sc":[0.4116,0.0122,0.005]},{"i":19635,"p":"tcp","s":"ftp_data","d":0.0,"sb":195,"db":0,"c":1,"f":"U2R","sc":[0.4073,0.0213,0.0001]},{"i":19758,"p":"tcp","s":"ftp","d":282.0,"sb":160,"db":597,"c":1,"f":"R2L","sc":[0.4247,0.0,0.0004]},{"i":19839,"p":"tcp","s":"telnet","d":373.0,"sb":2954,"db":4768,"c":1,"f":"U2R","sc":[0.5556,0.0066,0.0145]},{"i":19909,"p":"udp","s":"domain_u","d":0.0,"sb":22,"db":75,"c":3,"f":"normal","sc":[0.4365,0.0003,0.0001]},{"i":19921,"p":"tcp","s":"telnet","d":0.0,"sb":123,"db":174,"c":1,"f":"R2L","sc":[0.3976,0.003,0.0085]},{"i":19930,"p":"tcp","s":"http","d":239.0,"sb":323,"db":272,"c":7,"f":"normal","sc":[0.3627,0.0132,0.0]},{"i":19964,"p":"tcp","s":"http","d":2054.0,"sb":74024,"db":0,"c":10,"f":"DoS","sc":[0.5328,0.9761,0.7045]},{"i":20197,"p":"tcp","s":"telnet","d":71.0,"sb":2783,"db":15242,"c":1,"f":"U2R","sc":[0.456,0.9845,0.3193]},{"i":20287,"p":"tcp","s":"ftp","d":0.0,"sb":0,"db":0,"c":197,"f":"DoS","sc":[0.6098,0.9989,1.0]},{"i":20555,"p":"tcp","s":"telnet","d":192.0,"sb":1713,"db":18570,"c":1,"f":"U2R","sc":[0.5664,0.0461,0.0005]},{"i":20636,"p":"tcp","s":"smtp","d":1.0,"sb":1373,"db":332,"c":2,"f":"normal","sc":[0.4482,0.0235,0.0001]},{"i":20708,"p":"tcp","s":"http","d":0.0,"sb":289,"db":6163,"c":4,"f":"normal","sc":[0.3686,0.007,0.0]},{"i":20734,"p":"tcp","s":"telnet","d":988.0,"sb":1773,"db":32209,"c":1,"f":"U2R","sc":[0.5765,0.9694,0.0002]},{"i":20795,"p":"udp","s":"private","d":0.0,"sb":1,"db":74,"c":12,"f":"normal","sc":[0.5132,0.9454,1.0]},{"i":20832,"p":"tcp","s":"pop_3","d":4.0,"sb":32,"db":93,"c":1,"f":"R2L","sc":[0.3495,0.0007,0.0]},{"i":20997,"p":"tcp","s":"pop_3","d":0.0,"sb":0,"db":0,"c":1,"f":"Probe","sc":[0.6098,0.9086,0.9938]},{"i":21030,"p":"tcp","s":"telnet","d":0.0,"sb":118,"db":174,"c":1,"f":"R2L","sc":[0.3901,0.0011,0.0001]},{"i":21069,"p":"udp","s":"domain_u","d":0.0,"sb":44,"db":73,"c":98,"f":"normal","sc":[0.3795,0.0002,0.0]},{"i":21104,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":103,"f":"DoS","sc":[0.5962,0.9976,1.0]},{"i":21183,"p":"tcp","s":"http","d":0.0,"sb":237,"db":6356,"c":21,"f":"normal","sc":[0.3251,0.0126,0.0]},{"i":21192,"p":"tcp","s":"telnet","d":684.0,"sb":2715,"db":13392,"c":1,"f":"U2R","sc":[0.5581,0.3549,0.0611]},{"i":21246,"p":"tcp","s":"ftp","d":5.0,"sb":94,"db":333,"c":1,"f":"U2R","sc":[0.3934,0.1033,0.486]},{"i":21292,"p":"tcp","s":"ftp_data","d":0.0,"sb":12,"db":0,"c":1,"f":"R2L","sc":[0.3937,0.0062,0.0009]},{"i":21303,"p":"tcp","s":"http","d":0.0,"sb":341,"db":981,"c":7,"f":"normal","sc":[0.3259,0.0147,0.0]},{"i":21352,"p":"tcp","s":"imap4","d":0.0,"sb":0,"db":0,"c":1,"f":"Probe","sc":[0.5843,0.9987,0.9998]},{"i":21498,"p":"tcp","s":"http","d":2067.0,"sb":72564,"db":0,"c":9,"f":"DoS","sc":[0.533,0.979,0.7045]},{"i":21547,"p":"tcp","s":"telnet","d":0.0,"sb":121,"db":174,"c":1,"f":"R2L","sc":[0.3952,0.0036,0.0122]},{"i":21548,"p":"tcp","s":"http","d":0.0,"sb":244,"db":2684,"c":1,"f":"normal","sc":[0.3295,0.0023,0.0]},{"i":21663,"p":"tcp","s":"pop_3","d":0.0,"sb":0,"db":36,"c":2,"f":"Probe","sc":[0.5977,0.2647,0.0272]},{"i":21794,"p":"tcp","s":"ftp_data","d":280.0,"sb":283618,"db":0,"c":2,"f":"R2L","sc":[0.448,0.2042,0.9485]},{"i":21814,"p":"tcp","s":"imap4","d":0.0,"sb":0,"db":0,"c":1,"f":"Probe","sc":[0.5898,0.9991,0.9997]},{"i":21822,"p":"tcp","s":"http","d":0.0,"sb":307,"db":330,"c":3,"f":"normal","sc":[0.3183,0.0031,0.0]},{"i":21890,"p":"tcp","s":"ftp","d":0.0,"sb":26,"db":157,"c":1,"f":"R2L","sc":[0.416,0.0,0.0002]},{"i":21936,"p":"tcp","s":"ftp_data","d":0.0,"sb":0,"db":3249,"c":1,"f":"U2R","sc":[0.4162,0.1816,0.9314]},{"i":21963,"p":"tcp","s":"http","d":0.0,"sb":235,"db":597,"c":1,"f":"normal","sc":[0.34,0.0089,0.0]},{"i":22019,"p":"udp","s":"private","d":0.0,"sb":44,"db":0,"c":5,"f":"R2L","sc":[0.4205,0.067,0.0076]},{"i":22028,"p":"tcp","s":"http","d":0.0,"sb":229,"db":3059,"c":29,"f":"normal","sc":[0.3311,0.0026,0.0]},{"i":22056,"p":"udp","s":"domain_u","d":0.0,"sb":43,"db":129,"c":95,"f":"normal","sc":[0.3762,0.0001,0.0]},{"i":22085,"p":"tcp","s":"telnet","d":43.0,"sb":260,"db":2611,"c":1,"f":"U2R","sc":[0.4684,0.0215,0.5059]},{"i":22089,"p":"tcp","s":"sunrpc","d":0.0,"sb":0,"db":0,"c":1,"f":"Probe","sc":[0.5668,0.3185,0.1057]},{"i":22142,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":107,"f":"DoS","sc":[0.5949,0.9984,1.0]},{"i":22228,"p":"tcp","s":"http","d":0.0,"sb":363,"db":1291,"c":6,"f":"normal","sc":[0.3267,0.0111,0.0]},{"i":22282,"p":"tcp","s":"Z39_50","d":0.0,"sb":0,"db":0,"c":141,"f":"DoS","sc":[0.5768,0.9925,1.0]},{"i":22351,"p":"tcp","s":"other","d":0.0,"sb":0,"db":0,"c":1,"f":"normal","sc":[0.5741,0.9952,1.0]},{"i":22388,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":115,"f":"DoS","sc":[0.5949,0.9986,1.0]},{"i":22424,"p":"tcp","s":"smtp","d":0.0,"sb":5603,"db":333,"c":1,"f":"normal","sc":[0.4108,0.0061,0.0]},{"i":22497,"p":"tcp","s":"private","d":0.0,"sb":0,"db":0,"c":214,"f":"DoS","sc":[0.6049,0.9998,1.0]},{"i":22524,"p":"tcp","s":"ftp","d":15.0,"sb":45,"db":214,"c":1,"f":"U2R","sc":[0.3824,0.115,0.0006]}],"sample_n":427},"meta":{"target":0.01,"in_distribution":{"model":"LightGBM, held-out slice of train","roc_auc":1.0,"pr_auc":1.0,"at_1pct_fpr":{"threshold":0.00045367516205823934,"false_positive_rate":0.03050345508390918,"recall":1.0,"precision":0.9659504132231405,"alerts":9075,"connections":18896,"false_alarms":309,"caught":8766,"missed":0},"by_family":[{"family":"DoS","connections":6871,"caught":6871,"detection_rate":1.0},{"family":"Probe","connections":1744,"caught":1744,"detection_rate":1.0},{"family":"R2L","connections":144,"caught":144,"detection_rate":1.0},{"family":"U2R","connections":7,"caught":7,"detection_rate":1.0}]},"comparison":[{"model":"isolation forest (normal only)","pr_auc":0.9526,"roc_auc":0.9403,"caught":6979,"recall":0.5438,"alerts":7077},{"model":"logistic regression","pr_auc":0.8652,"roc_auc":0.7913,"caught":4813,"recall":0.375,"alerts":4911},{"model":"LightGBM (tuned)","pr_auc":0.9676,"roc_auc":0.9641,"caught":4932,"recall":0.3843,"alerts":5030}]}}, F = P.facts, M = P.meta;
+const COLORS = {isolation_forest:'#48bacb', logistic:'#8f9aa0', lightgbm:'#dfa03a'};
+const FAMS = ['DoS','R2L','Probe','U2R'];
+const model = k => P.models.find(m => m.key === k);
+const row = (k, i) => model(k).rows[i];
+const state = {budget: P.budgets.indexOf(0.01), model:'isolation_forest', feature:'src_bytes',
+               fam:'all', verdict:'all', sort:'index', page:0, shown:new Set(['isolation_forest','logistic','lightgbm'])};
+const fmt = n => n.toLocaleString('en-US');
+const pc = v => (v*100).toFixed(v*100 < 10 ? 1 : 0) + '%';
+
+/* ---------- router ---------- */
+const titles = {overview:'Security overview', detection:'Intrusion detection', comparison:'Detector comparison',
+                attacks:'Attack analysis', traffic:'Traffic analysis', evaluation:'Model evaluation'};
+function go(view){
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.dataset.view === view));
+  document.querySelectorAll('.nav-item').forEach(b => b.setAttribute('aria-current', b.dataset.view === view ? 'page' : 'false'));
+  document.getElementById('top-title').textContent = titles[view];
+  document.getElementById('side').classList.remove('open');
+  if (location.hash !== '#' + view) history.replaceState(null, '', '#' + view);
+  draw[view] && draw[view]();
+}
+document.getElementById('nav').addEventListener('click', e => { const b = e.target.closest('.nav-item'); if (b) go(b.dataset.view); });
+document.getElementById('menu').addEventListener('click', () => document.getElementById('side').classList.toggle('open'));
+window.addEventListener('hashchange', () => go((location.hash || '#overview').slice(1)));
+
+/* ---------- canvas ---------- */
+function fit(canvas){
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const r = canvas.getBoundingClientRect();
+  const w = Math.max(1, Math.round(r.width));
+  const h = Math.max(1, Math.round(canvas.getAttribute('height') || r.height));
+  if (canvas.width !== Math.round(w*dpr) || canvas.height !== Math.round(h*dpr)) {
+    canvas.width = Math.round(w*dpr); canvas.height = Math.round(h*dpr);
+  }
+  canvas.style.height = h + 'px';
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);
+  return {ctx, w, h};
+}
+
+/* ---------- overview ---------- */
+function kpis(){
+  const r = row('lightgbm', state.budget);
+  const iso = row('isolation_forest', state.budget);
+  document.getElementById('kpis').innerHTML = [
+    ['Connections', fmt(F.rows), '', 'in the held-out capture'],
+    ['Attacks', fmt(F.attacks), '', pc(F.attack_share) + ' of traffic'],
+    ['Caught at budget', fmt(iso.caught), '', 'isolation forest, ' + pc(iso.recall) + ' recall'],
+    ['False alarms', fmt(iso.fp), '', 'allowed by the budget']
+  ].map(([k,v,u,p]) => `<div class="kpi"><dt>${k}</dt><dd>${v}${u?`<span>${u}</span>`:''}</dd><p>${p}</p></div>`).join('');
+  document.getElementById('overview-budget-note').textContent =
+    (P.budgets[state.budget]*100).toFixed(P.budgets[state.budget]*100 < 1 ? 2 : 1) + '% of normal traffic allowed to raise an alarm';
+  document.querySelector('#overview-table tbody').innerHTML = P.models.map(m => {
+    const r = row(m.key, state.budget);
+    return `<tr><td><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${COLORS[m.key]};margin-right:7px"></span>${m.name}</td>
+      <td class="n">${fmt(r.caught)}</td><td class="n">${pc(r.recall)}</td><td class="n">${fmt(r.alerts)}</td><td class="n">${(r.precision*100).toFixed(1)}%</td></tr>`;
+  }).join('');
+}
+
+function donut(){
+  const {ctx, w, h} = fit(document.getElementById('donut'));
+  const cx = w/2, cy = h/2, R = Math.max(10, Math.min(w, h)/2 - 6), r = Math.max(5, R*0.62);
+  const total = F.rows, share = F.attacks/total;
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI*2); ctx.arc(cx, cy, r, 0, Math.PI*2, true);
+  ctx.fillStyle = '#4a5a61'; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R, -Math.PI/2, -Math.PI/2 + Math.PI*2*share); ctx.closePath();
+  ctx.fillStyle = '#dfa03a'; ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2); ctx.fillStyle = '#0e161b'; ctx.fill();
+  ctx.fillStyle = '#dde8ec'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '600 20px ui-monospace, monospace'; ctx.fillText(pc(share), cx, cy-6);
+  ctx.font = '10px ui-monospace, monospace'; ctx.fillStyle = '#73868e'; ctx.fillText('attacks', cx, cy+12);
+}
+
+function famBars(){
+  const {ctx, w, h} = fit(document.getElementById('fambars'));
+  const padL = 46, padB = 22, padT = 8;
+  const plotW = w - padL - 10, plotH = h - padB - padT;
+  const max = Math.max(...FAMS.map(f => F.families[f]));
+  ctx.font = '10.5px ui-monospace, monospace'; ctx.textBaseline = 'middle';
+  FAMS.forEach((f, i) => {
+    const y = padT + i*(plotH/4) + 4, bh = plotH/4 - 12;
+    const bw = (F.families[f]/max) * plotW;
+    ctx.fillStyle = '#17252c'; ctx.fillRect(padL, y, plotW, bh);
+    ctx.fillStyle = '#dfa03a'; ctx.fillRect(padL, y, bw, bh);
+    ctx.fillStyle = '#a8bbc2'; ctx.textAlign = 'left'; ctx.fillText(f, 4, y + bh/2);
+    ctx.fillStyle = '#0b1116'; ctx.textAlign = 'right'; ctx.fillText(fmt(F.families[f]), padL + bw - 6, y + bh/2);
+  });
+}
+
+/* ---------- detection ---------- */
+function scoreHist(){
+  const {ctx, w, h} = fit(document.getElementById('scorehist'));
+  const m = model(state.model), r = row(state.model, state.budget);
+  const padL = 34, padR = 10, padT = 10, padB = 20;
+  const plotW = w - padL - padR, plotH = h - padT - padB;
+  const bins = m.hist.normal.length;
+  const max = Math.max(...m.hist.normal, ...m.hist.attack);
+  const bw = plotW/bins;
+  ctx.font = '10px ui-monospace, monospace'; ctx.fillStyle = '#73868e'; ctx.textBaseline = 'top';
+  m.hist.normal.forEach((c,i) => { const bh = (c/max)*plotH; if (bh>0){ ctx.fillStyle='#4a5a61'; ctx.fillRect(padL+i*bw, padT+plotH-bh, Math.max(1,bw-1), bh); } });
+  m.hist.attack.forEach((c,i) => { const bh = (c/max)*plotH; if (bh>0){ ctx.fillStyle='#dfa03a'; ctx.fillRect(padL+i*bw+1, padT+plotH-bh, Math.max(1,bw-2), bh); } });
+  const tx = padL + r.thr*plotW;
+  ctx.save(); ctx.setLineDash([3,3]); ctx.strokeStyle = '#d9604a'; ctx.lineWidth = 1.3;
+  ctx.beginPath(); ctx.moveTo(tx+.5, padT); ctx.lineTo(tx+.5, padT+plotH); ctx.stroke(); ctx.restore();
+  ctx.fillStyle = '#d9604a'; ctx.textAlign = tx > w-80 ? 'right' : 'left';
+  ctx.fillText('threshold ' + r.thr.toFixed(3), tx + (tx > w-80 ? -5 : 5), padT);
+  ctx.fillStyle = '#73868e'; ctx.textAlign = 'left'; ctx.fillText('score 0', padL, h-14);
+  ctx.textAlign = 'right'; ctx.fillText('1', w-padR, h-14);
+}
+
+function explorer(){
+  const s = state.model;
+  let rows = F.sample.filter(r => (state.fam === 'all' || r.f === state.fam));
+  const thr = row(s, state.budget).thr;
+  rows = rows.map(r => ({...r, score: r.sc[s === 'isolation_forest' ? 0 : (s === 'logistic' ? 1 : 2)]}));
+  if (state.verdict !== 'all') rows = rows.filter(r => state.verdict === 'flagged' ? r.score >= thr : r.score < thr);
+  if (state.sort === 'score') rows.sort((a,b) => b.score - a.score);
+  else if (state.sort === 'bytes') rows.sort((a,b) => b.sb - a.sb);
+  else rows.sort((a,b) => a.i - b.i);
+  const per = 22, pages = Math.max(1, Math.ceil(rows.length/per));
+  state.page = Math.min(state.page, pages-1);
+  const page = rows.slice(state.page*per, state.page*per + per);
+  document.querySelector('#explorer tbody').innerHTML = page.map(r => {
+    const flagged = r.score >= thr;
+    return `<tr><td class="n">${r.i}</td><td>${r.p}</td><td>${r.s}</td><td class="n">${r.d}</td>
+      <td class="n">${fmt(r.sb)}</td><td class="n">${fmt(r.db)}</td>
+      <td><span class="tag ${r.f==='normal'?'nor':'atk'}">${r.f}</span></td>
+      <td class="n">${r.score.toFixed(3)}</td>
+      <td class="${flagged?'red':'muted'}">${flagged?'flagged':'clear'}</td></tr>`;
+  }).join('');
+  document.getElementById('explorer-count').textContent =
+    `${fmt(rows.length)} connections · page ${state.page+1}/${pages} · sample of ${F.sample_n}`;
+  document.getElementById('prev-page').disabled = state.page === 0;
+  document.getElementById('next-page').disabled = state.page >= pages-1;
+}
+
+/* ---------- comparison ---------- */
+function prChart(){
+  const {ctx, w, h} = fit(document.getElementById('pr'));
+  const padL = 42, padR = 12, padT = 10, padB = 24;
+  const plotW = w - padL - padR, plotH = h - padT - padB;
+  const X = v => padL + v*plotW, Y = v => padT + plotH - ((v-0.5)/0.5)*plotH;
+  ctx.font = '10px ui-monospace, monospace'; ctx.textBaseline = 'middle';
+  for (let k=0;k<=5;k++){ const v = 0.5+k/10;
+    ctx.strokeStyle = k===0 ? '#26363d' : '#15222a'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(padL, Y(v)+.5); ctx.lineTo(w-padR, Y(v)+.5); ctx.stroke();
+    ctx.fillStyle = '#73868e'; ctx.textAlign = 'right'; ctx.fillText((v*100).toFixed(0)+'%', padL-6, Y(v)); }
+  for (let k=0;k<=4;k++){ const v = k/4;
+    ctx.strokeStyle = '#15222a'; ctx.beginPath(); ctx.moveTo(X(v)+.5, padT); ctx.lineTo(X(v)+.5, padT+plotH); ctx.stroke();
+    ctx.fillStyle = '#73868e'; ctx.textAlign = 'center'; ctx.fillText((v*100).toFixed(0)+'%', X(v), h-10); }
+  ctx.textAlign='left'; ctx.fillStyle='#73868e'; ctx.fillText('recall', padL, h-1);
+  ctx.textAlign='right'; ctx.fillText('precision', w-padR, padT-1);
+  ctx.save(); ctx.beginPath(); ctx.rect(padL, padT, plotW, plotH); ctx.clip();
+  P.models.forEach(m => { if (!state.shown.has(m.key)) return;
+    ctx.beginPath(); ctx.strokeStyle = COLORS[m.key]; ctx.lineWidth = 1.7;
+    m.curve.forEach(([r,p],i) => { const x=X(r), y=Y(p); i?ctx.lineTo(x,y):ctx.moveTo(x,y); }); ctx.stroke(); });
+  P.models.forEach(m => { if (!state.shown.has(m.key)) return;
+    const r = row(m.key, state.budget);
+    ctx.beginPath(); ctx.arc(X(r.recall), Y(r.precision), 3.6, 0, Math.PI*2);
+    ctx.fillStyle = '#080c0f'; ctx.fill(); ctx.strokeStyle = COLORS[m.key]; ctx.lineWidth = 2; ctx.stroke(); });
+  ctx.restore();
+}
+
+/* ---------- attacks ---------- */
+function attackPanels(){
+  const cap = (P.budgets[state.budget]*100).toFixed(P.budgets[state.budget]*100 < 1 ? 2 : 1) + '% budget';
+  document.querySelector('#fam-table caption').textContent = 'Detection by family at the ' + cap;
+  document.querySelector('#fam-table tbody').innerHTML = FAMS.map((f, i) => {
+    const total = F.families[f];
+    const rates = P.models.map(m => row(m.key, state.budget).fam[i]/total);
+    const best = Math.max(...rates);
+    return `<tr><td>${f}</td><td class="n">${fmt(total)}</td>` +
+      rates.map(r => `<td class="n ${r<0.02?'red':(r<0.5?'amber':'green')}">${(r*100).toFixed(1)}%</td>`).join('') +
+      `<td class="n">${(best*100).toFixed(1)}%</td>
+       <td><span class="bar ${best<0.02?'zero':''}"><i style="width:${Math.max(best*100,0.6).toFixed(1)}%"></i></span></td></tr>`;
+  }).join('');
+  const iso = P.models.map(m => row(m.key, state.budget).fam[2]/F.families.R2L);
+  document.getElementById('fam-note').innerHTML =
+    `<b>R2L and U2R stay dark.</b> At this budget the best detector catches ${(Math.max(...P.models.map(m => row(m.key,state.budget).fam[3]/F.families.U2R))*100).toFixed(1)}% of U2R and ${(Math.max(...iso)*100).toFixed(1)}% of R2L. ` +
+    `That is the honest state of supervised detection on a capture full of unseen attack types, and it is why the alert budget matters more than the headline accuracy.`;
+
+  document.querySelector('#types-table tbody').innerHTML = F.types.map(([t, f, n]) =>
+    `<tr><td>${t}</td><td><span class="tag ${f==='normal'?'nor':'atk'}">${f}</span></td><td class="n">${fmt(n)}</td></tr>`).join('');
+
+  const {ctx, w, h} = fit(document.getElementById('famshare'));
+  const padL = 54, padB = 8, padT = 8;
+  const plotW = w - padL - 40, plotH = h - padB - padT;
+  const totalAtk = F.attacks;
+  ctx.font = '10.5px ui-monospace, monospace'; ctx.textBaseline = 'middle';
+  FAMS.forEach((f, i) => {
+    const y = padT + i*(plotH/4) + 3, bh = plotH/4 - 10;
+    const share = F.families[f]/totalAtk, bw = share*plotW;
+    ctx.fillStyle = '#17252c'; ctx.fillRect(padL, y, plotW, bh);
+    ctx.fillStyle = ['#dfa03a','#d9604a','#48bacb','#9a7fd1'][i]; ctx.fillRect(padL, y, bw, bh);
+    ctx.fillStyle = '#a8bbc2'; ctx.textAlign = 'left'; ctx.fillText(f, 4, y+bh/2);
+    ctx.fillStyle = '#0b1116'; ctx.textAlign = 'right'; ctx.fillText((share*100).toFixed(1)+'%', padL+bw-5, y+bh/2);
+  });
+}
+
+/* ---------- traffic ---------- */
+const FEATURE_LABELS = {duration:'duration (s)', src_bytes:'source bytes', dst_bytes:'destination bytes',
+  count:'connections to same host (2s)', srv_count:'connections to same service (2s)',
+  serror_rate:'SYN error rate', dst_host_srv_count:'same-service count at destination host', same_srv_rate:'same-service rate'};
+
+function featureDist(){
+  const key = state.feature, d = F.feature_dists[key];
+  const {ctx, w, h} = fit(document.getElementById('featdist'));
+  const padL = 34, padR = 10, padT = 10, padB = 20;
+  const plotW = w - padL - padR, plotH = h - padT - padB;
+  const bins = d.normal.length, bw = plotW/bins;
+  const max = Math.max(...d.normal, ...d.attack);
+  const draw = (arr, colour, off) => arr.forEach((c,i) => { const bh = (c/max)*plotH; if (bh>0){ ctx.fillStyle=colour; ctx.fillRect(padL+i*bw+off, padT+plotH-bh, Math.max(1,bw-2), bh); } });
+  draw(d.normal, '#4a5a61', 0); draw(d.attack, '#dfa03a', 1);
+  const scaleNote = F.feature_stats[key].log ? 'log scale, log10(x+1)' : 'linear scale';
+  document.getElementById('feature-scale-val').textContent = scaleNote;
+  ctx.font = '10px ui-monospace, monospace'; ctx.fillStyle = '#73868e'; ctx.textBaseline = 'top';
+  ctx.textAlign = 'left'; ctx.fillText(d.lo, padL, h-14);
+  ctx.textAlign = 'right'; ctx.fillText(d.hi, w-padR, h-14);
+}
+
+function trafficTables(){
+  document.querySelector('#feat-table tbody').innerHTML = Object.keys(F.feature_stats).map(k => {
+    const s = F.feature_stats[k];
+    return `<tr><td>${FEATURE_LABELS[k] || k}</td><td class="n">${s.normal[0]}</td><td class="n">${s.normal[1]}</td><td class="n">${s.attack[0]}</td><td class="n">${s.attack[1]}</td></tr>`;
+  }).join('');
+  document.querySelector('#svc-table tbody').innerHTML = F.services.map(([s,n,a]) =>
+    `<tr><td>${s}</td><td class="n">${fmt(n)}</td><td class="n ${a>0.7?'amber':''}">${pc(a)}</td></tr>`).join('');
+  document.querySelector('#proto-table tbody').innerHTML = F.protocols.map(([s,n,a]) =>
+    `<tr><td>${s}</td><td class="n">${fmt(n)}</td><td class="n ${a>0.7?'amber':''}">${pc(a)}</td></tr>`).join('');
+}
+
+function scatter(){
+  const {ctx, w, h} = fit(document.getElementById('scatter'));
+  const padL = 30, padB = 22, padT = 8, padR = 8;
+  const plotW = w - padL - padR, plotH = h - padT - padB;
+  const maxX = 8, maxY = 8;
+  ctx.strokeStyle = '#15222a';
+  for (let k=0;k<=4;k++){ const v = k/4;
+    ctx.beginPath(); ctx.moveTo(padL, padT+plotH-v*plotH); ctx.lineTo(w-padR, padT+plotH-v*plotH); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(padL+v*plotW, padT); ctx.lineTo(padL+v*plotW, padT+plotH); ctx.stroke(); }
+  F.scatter.forEach(([x,y,c]) => {
+    ctx.beginPath();
+    ctx.arc(padL + Math.min(x,maxX)/maxX*plotW, padT + plotH - Math.min(y,maxY)/maxY*plotH, c ? 2.1 : 1.6, 0, Math.PI*2);
+    ctx.fillStyle = c ? 'rgba(223,160,58,.75)' : 'rgba(120,140,148,.45)';
+    ctx.fill();
+  });
+  ctx.font = '10px ui-monospace, monospace'; ctx.fillStyle = '#73868e'; ctx.textBaseline='top';
+  ctx.textAlign='left'; ctx.fillText('src bytes 1 → 10⁸', padL, h-16);
+  ctx.textAlign='right'; ctx.fillText('dst bytes → 10⁸', w-padR, h-16);
+}
+
+/* ---------- evaluation ---------- */
+function evalTable(){
+  document.querySelector('#eval-table tbody').innerHTML = M.comparison.map(c => {
+    const k = c.model.toLowerCase().indexOf('isolation') === 0 ? 'isolation_forest' : (c.model.toLowerCase().indexOf('logistic') === 0 ? 'logistic' : 'lightgbm');
+    return `<tr><td><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${COLORS[k]};margin-right:7px"></span>${c.model}</td>
+      <td class="n">${c.pr_auc.toFixed(3)}</td><td class="n">${c.roc_auc.toFixed(3)}</td><td class="n">${fmt(c.caught)}</td>
+      <td class="n">${(c.recall*100).toFixed(1)}%</td><td class="n">${fmt(c.alerts)}</td></tr>`;
+  }).join('');
+}
+
+/* ---------- shared controls ---------- */
+const budgetInput = document.getElementById('budget');
+budgetInput.max = String(P.budgets.length-1);
+budgetInput.value = String(state.budget);
+budgetInput.addEventListener('input', () => { state.budget = Number(budgetInput.value); state.page = 0; refresh(); });
+
+const presets = document.getElementById('presets');
+[0.005,0.01,0.05,0.10].forEach(t => {
+  const b = document.createElement('button');
+  b.type='button'; b.className='preset'; b.dataset.target = String(t);
+  b.textContent = (t*100).toFixed(t<0.01?1:0)+'%';
+  b.addEventListener('click', () => {
+    let best=0, gap=Infinity;
+    P.budgets.forEach((v,i) => { const d = Math.abs(Math.log(v)-Math.log(t)); if (d<gap){gap=d;best=i;} });
+    state.budget = best; budgetInput.value = String(best); state.page = 0; refresh();
+  });
+  presets.appendChild(b);
+});
+
+document.getElementById('model').addEventListener('change', e => { state.model = e.target.value; refresh(); });
+
+const famSelect = document.getElementById('f-family');
+famSelect.innerHTML = '<option value="all">all</option>' + ['normal'].concat(FAMS).map(f => `<option value="${f}">${f}</option>`).join('');
+famSelect.addEventListener('change', e => { state.fam = e.target.value; state.page = 0; explorer(); });
+document.getElementById('f-verdict').addEventListener('change', e => { state.verdict = e.target.value; state.page = 0; explorer(); });
+document.getElementById('f-sort').addEventListener('change', e => { state.sort = e.target.value; state.page = 0; explorer(); });
+document.getElementById('prev-page').addEventListener('click', () => { state.page = Math.max(0, state.page-1); explorer(); });
+document.getElementById('next-page').addEventListener('click', () => { state.page += 1; explorer(); });
+
+const featSelect = document.getElementById('feature');
+featSelect.innerHTML = Object.keys(FEATURE_LABELS).map(k => `<option value="${k}">${FEATURE_LABELS[k]}</option>`).join('');
+featSelect.value = state.feature;
+featSelect.addEventListener('change', e => { state.feature = e.target.value; featureDist(); });
+
+const legend = document.getElementById('pr-legend');
+legend.innerHTML = P.models.map(m => `<button type="button" data-model="${m.key}" aria-pressed="true"><i style="background:${COLORS[m.key]}"></i>${m.name} · ${m.pr_auc.toFixed(3)}</button>`).join('');
+legend.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+  const k = b.dataset.model;
+  if (state.shown.has(k)) { if (state.shown.size === 1) return; state.shown.delete(k); } else state.shown.add(k);
+  b.setAttribute('aria-pressed', state.shown.has(k)); prChart(); });
+
+/* ---------- refresh ---------- */
+function refresh(){
+  const b = P.budgets[state.budget];
+  document.getElementById('budget-chip').textContent = 'budget ' + (b*100).toFixed(b*100<1?2:1) + '%';
+  const r = row(state.model, state.budget);
+  document.getElementById('threshold-val').textContent = r.thr.toFixed(4);
+  document.getElementById('flagged-val').textContent = fmt(r.alerts) + ' of ' + fmt(F.rows);
+  Array.prototype.forEach.call(presets.children, el => {
+    el.setAttribute('aria-pressed', String(Math.abs(Math.log(b) - Math.log(Number(el.dataset.target))) < 0.12));
+  });
+  document.querySelector('#cmp-budget caption').textContent = 'At a ' + (b*100).toFixed(b*100<1?2:1) + '% budget';
+  document.querySelector('#cmp-budget tbody').innerHTML = P.models.map(m => {
+    const x = row(m.key, state.budget);
+    return `<tr><td>${m.name}</td><td class="n">${fmt(x.caught)}</td><td class="n">${(x.recall*100).toFixed(1)}%</td><td class="n">${fmt(x.alerts)}</td><td class="n">${fmt(x.fp)}</td></tr>`;
+  }).join('');
+  kpis(); scoreHist(); explorer(); prChart(); attackPanels();
+  if (document.querySelector('.view[data-view="attacks"]').classList.contains('active')) famShareRedraw();
+}
+function famShareRedraw(){ /* canvas sized on demand */ }
+
+const draw = {overview:() => { kpis(); donut(); famBars(); },
+              detection:() => { scoreHist(); explorer(); },
+              comparison:() => { prChart(); },
+              attacks:() => { attackPanels(); },
+              traffic:() => { featureDist(); trafficTables(); scatter(); },
+              evaluation:() => { evalTable(); }};
+
+/* ---------- boot ---------- */
+requestAnimationFrame(function(){
+  evalTable(); trafficTables(); kpis(); donut(); famBars(); scoreHist(); explorer(); prChart(); attackPanels(); featureDist(); scatter();
+  refresh();
+  go((location.hash || '#overview').slice(1));
+});
+let raf = null;
+window.addEventListener('resize', () => { if (raf) cancelAnimationFrame(raf); raf = requestAnimationFrame(() => draw[(location.hash||'#overview').slice(1)] && draw[(location.hash||'#overview').slice(1)]()); });
+</script>
+</body>
+</html>
