@@ -197,26 +197,34 @@
     <!-- 01 OVERVIEW -->
     <section class="view" data-view="overview" aria-labelledby="h-overview">
       <div class="view-head">
-        <h2 id="h-overview">What this capture contains</h2>
-        <p>A held-out capture of 22,544 connections from a different network than the models were trained on. Everything below is measured on it; nothing is live.</p>
+        <h2 id="h-overview">What is in this network capture, and which detector catches the most attacks?</h2>
+        <p>Offline evaluation on <strong>22,544 held-out network connections</strong> (NSL-KDD <code>KDDTest+</code>) trained on 125,973 rows. <strong>Static benchmark replay — not live network traffic.</strong></p>
       </div>
       <dl class="kpis" id="kpis"></dl>
 
+      <div class="callout" style="margin:0 0 14px;border-radius:8px;border:1px solid var(--line);border-left:3px solid var(--cyan);background:#0c1726">
+        <b>How to read these security metrics:</b>
+        <b>Recall (Detection Rate)</b> = % of real attacks caught.
+        <b>False Positive (False Alarm)</b> = normal connection wrongly flagged as an attack (capped here at <b>1.0% = 98 alerts</b>).
+        <b>Precision</b> = % of raised alerts that are genuine attacks.
+        <b>Key finding:</b> Under a strict 1% false-alarm budget, unsupervised Isolation Forest catches <b>54.4%</b> of attacks vs <b>38.4%</b> for LightGBM — proving the highest ROC-AUC model is not automatically the best SOC detector.
+      </div>
+
       <div class="grid-2" style="margin-top:14px">
         <div class="card">
-          <div class="card-head"><h3>Traffic mix</h3><p>normal against attack connections</p></div>
+          <div class="card-head"><h3>What share of captured traffic is malicious vs normal?</h3><p>22,544 held-out connections (12,833 attacks · 9,711 normal)</p></div>
           <div class="card-body"><canvas id="donut" height="190" role="img" aria-label="Share of normal and attack connections"></canvas>
             <div class="legend"><span><i style="background:#4a5a61"></i>normal</span><span><i style="background:var(--amber)"></i>attack</span></div>
           </div>
         </div>
         <div class="card">
-          <div class="card-head"><h3>Attack families</h3><p>connections per family</p></div>
+          <div class="card-head"><h3>Which attack families dominate the test capture?</h3><p>DoS &amp; Probe dominate volume; R2L and U2R are rarer and harder to detect</p></div>
           <div class="card-body"><canvas id="fambars" height="190" role="img" aria-label="Connections per attack family"></canvas></div>
         </div>
       </div>
 
       <div class="card">
-        <div class="card-head"><h3>Detection at the current budget</h3><p id="overview-budget-note">1% of normal traffic allowed to raise an alarm</p></div>
+        <div class="card-head"><h3>Under the current false-alarm budget, which detector performs best?</h3><p id="overview-budget-note">1% of normal traffic allowed to raise an alarm — switch to Intrusion detection (02) to move the threshold</p></div>
         <div class="card-body">
           <table id="overview-table">
             <thead><tr><th scope="col">Detector</th><th scope="col">Caught</th><th scope="col">Recall</th><th scope="col">Alerts</th><th scope="col">Precision</th></tr></thead>
